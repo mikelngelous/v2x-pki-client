@@ -184,6 +184,13 @@ enum class AuthorizationResponseCode : int {
     EaAaUnknownEncryptionAlgorithm,
     EaAaDecryptionFailed,
     InvalidAa,
+    InvalidAaSignature,
+    WrongEa,
+    UnknownIts,
+    InvalidSignature,
+    InvalidEncryptionKey,
+    DeniedPermissions,
+    DeniedTooManyCerts,
 };
 
 constexpr const char* to_string(AuthorizationResponseCode c) noexcept {
@@ -211,6 +218,13 @@ constexpr const char* to_string(AuthorizationResponseCode c) noexcept {
             return "ea-aa-unknownencryptionalgorithm";
         case AuthorizationResponseCode::EaAaDecryptionFailed: return "ea-aa-decryptionfailed";
         case AuthorizationResponseCode::InvalidAa: return "invalidaa";
+        case AuthorizationResponseCode::InvalidAaSignature: return "invalidaasignature";
+        case AuthorizationResponseCode::WrongEa: return "wrongea";
+        case AuthorizationResponseCode::UnknownIts: return "unknownits";
+        case AuthorizationResponseCode::InvalidSignature: return "invalidsignature";
+        case AuthorizationResponseCode::InvalidEncryptionKey: return "invalidencryptionkey";
+        case AuthorizationResponseCode::DeniedPermissions: return "deniedpermissions";
+        case AuthorizationResponseCode::DeniedTooManyCerts: return "deniedtoomanycerts";
     }
     return "unknown";
 }

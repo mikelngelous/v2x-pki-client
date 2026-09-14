@@ -65,6 +65,10 @@ target_compile_definitions(test_whole_cert_hash PRIVATE
 target_link_libraries(test_whole_cert_hash PRIVATE v2xpki-transport GTest::gtest_main)
 gtest_discover_tests(test_whole_cert_hash TEST_PREFIX pki.)
 
+add_executable(test_authorization_response_code test_authorization_response_code.cpp)
+target_link_libraries(test_authorization_response_code PRIVATE v2xpki-crypto GTest::gtest_main)
+gtest_discover_tests(test_authorization_response_code TEST_PREFIX pki.)
+
 add_executable(test_trust_list test_trust_list.cpp)
 target_link_libraries(test_trust_list PRIVATE v2xpki-facade GTest::gtest_main)
 gtest_discover_tests(test_trust_list TEST_PREFIX pki.)
