@@ -41,6 +41,23 @@ Four static libraries, namespace `v2xpki::`, linkable from CMake:
 - `v2xpki-transport` — HTTP client + trust chain validation
 - `v2xpki-facade` — high-level enrolment/authorization API
 
+`v2xpki::facade` is the only target a consumer needs; CMake resolves the rest. The same
+target name works whether the library is installed or vendored:
+
+```cmake
+# installed
+find_package(v2xpki REQUIRED)
+target_link_libraries(my_app PRIVATE v2xpki::facade)
+
+# vendored as a git submodule (clone it with --recursive: asn1c-mouse's skeletons are nested)
+add_subdirectory(third_party/v2x-pki-client)
+target_link_libraries(my_app PRIVATE v2xpki::facade)
+```
+
+As a subproject, `V2XPKI_BUILD_TESTS` and `V2XPKI_BUILD_TOOLS` default to OFF, so only the
+four libraries are built. `generated/` is not versioned: run `scripts/regen-codecs.sh` (or
+call it from your configure step) before the first build.
+
 ## Dependencies
 
 - OpenSSL ≥ 3.0.13

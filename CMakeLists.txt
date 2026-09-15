@@ -20,11 +20,12 @@ configure_file(
 )
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    set(V2XPKI_BUILD_TESTS_DEFAULT ON)
+    set(V2XPKI_TOP_LEVEL_DEFAULT ON)
 else()
-    set(V2XPKI_BUILD_TESTS_DEFAULT OFF)
+    set(V2XPKI_TOP_LEVEL_DEFAULT OFF)
 endif()
-option(V2XPKI_BUILD_TESTS "Build v2xpki tests" ${V2XPKI_BUILD_TESTS_DEFAULT})
+option(V2XPKI_BUILD_TESTS "Build v2xpki tests" ${V2XPKI_TOP_LEVEL_DEFAULT})
+option(V2XPKI_BUILD_TOOLS "Build the v2x-pki-client CLI and pki-provisioner" ${V2XPKI_TOP_LEVEL_DEFAULT})
 
 if(V2XPKI_BUILD_TESTS)
     enable_testing()
@@ -37,7 +38,9 @@ if(V2XPKI_BUILD_TESTS)
 endif()
 
 add_subdirectory(src)
-add_subdirectory(tools)
+if(V2XPKI_BUILD_TOOLS)
+    add_subdirectory(tools)
+endif()
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)

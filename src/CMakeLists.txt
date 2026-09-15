@@ -12,6 +12,7 @@ set_target_properties(v2xpki-codecs PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     EXPORT_NAME codecs
 )
+add_library(v2xpki::codecs ALIAS v2xpki-codecs)
 
 # crypto
 add_library(v2xpki-crypto STATIC
@@ -29,6 +30,7 @@ set_target_properties(v2xpki-crypto PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     EXPORT_NAME crypto
 )
+add_library(v2xpki::crypto ALIAS v2xpki-crypto)
 
 # transport
 add_library(v2xpki-transport STATIC
@@ -53,6 +55,7 @@ set_target_properties(v2xpki-transport PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     EXPORT_NAME transport
 )
+add_library(v2xpki::transport ALIAS v2xpki-transport)
 
 # facade
 add_library(v2xpki-facade STATIC
@@ -71,17 +74,20 @@ set_target_properties(v2xpki-facade PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     EXPORT_NAME facade
 )
+add_library(v2xpki::facade ALIAS v2xpki-facade)
 
 # cli
-add_executable(v2x-pki-client
-    main.cpp
-    cli/args.cpp
-    cli/io.cpp
-    cli/commands.cpp
-)
-target_include_directories(v2x-pki-client PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(v2x-pki-client PRIVATE v2xpki-facade)
-target_compile_features(v2x-pki-client PRIVATE cxx_std_17)
+if(V2XPKI_BUILD_TOOLS)
+    add_executable(v2x-pki-client
+        main.cpp
+        cli/args.cpp
+        cli/io.cpp
+        cli/commands.cpp
+    )
+    target_include_directories(v2x-pki-client PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(v2x-pki-client PRIVATE v2xpki-facade)
+    target_compile_features(v2x-pki-client PRIVATE cxx_std_17)
+endif()
 
 # tests (declared in src/test/CMakeLists.txt)
 if(V2XPKI_BUILD_TESTS)
