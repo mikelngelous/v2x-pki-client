@@ -65,6 +65,13 @@ target_compile_definitions(test_whole_cert_hash PRIVATE
 target_link_libraries(test_whole_cert_hash PRIVATE v2xpki-transport GTest::gtest_main)
 gtest_discover_tests(test_whole_cert_hash TEST_PREFIX pki.)
 
+add_executable(test_permissions test_permissions.cpp)
+target_include_directories(test_permissions PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_definitions(test_permissions PRIVATE
+    FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+target_link_libraries(test_permissions PRIVATE v2xpki-transport GTest::gtest_main)
+gtest_discover_tests(test_permissions TEST_PREFIX pki.)
+
 add_executable(test_authorization_response_code test_authorization_response_code.cpp)
 target_link_libraries(test_authorization_response_code PRIVATE v2xpki-crypto GTest::gtest_main)
 gtest_discover_tests(test_authorization_response_code TEST_PREFIX pki.)

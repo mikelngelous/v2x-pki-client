@@ -22,7 +22,7 @@ struct AtRecord {
     StaticBytes<kP384PublicKeyLen> at_public_key; // uncompressed (65B P-256, 97B P-384)
     std::array<uint8_t, 8> aa_hashed_id_8; // target AA
     std::array<uint8_t, 8> ea_hashed_id_8; // EA that issued EC
-    std::vector<int64_t> requested_psids; // requested appPermissions
+    std::vector<PsidSspEntry> requested_psids;
     int64_t validity_period_hours = 24;
     Curve curve = Curve::NistP256;
 };
@@ -33,7 +33,7 @@ bool validate_at_record(const AtRecord& rec, std::string* err = nullptr);
 // --- Assembler ---
 struct AtRequestDescription {
     StaticBytes<kP384PublicKeyLen> verification_key; // AT verification key (65B or 97B)
-    std::vector<int64_t> psids;
+    std::vector<PsidSspEntry> psids;
     uint32_t validity_start;
     uint16_t validity_duration_hours;
     std::array<uint8_t, 8> aa_hid8;

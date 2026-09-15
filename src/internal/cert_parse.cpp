@@ -20,6 +20,14 @@ extern "C" {
 #include "ValidityPeriod.h"
 #include "Duration.h"
 #include "HashAlgorithm.h"
+#include "SequenceOfPsidSsp.h"
+#include "PsidSsp.h"
+#include "ServiceSpecificPermissions.h"
+#include "SequenceOfPsidGroupPermissions.h"
+#include "PsidGroupPermissions.h"
+#include "SubjectPermissions.h"
+#include "SequenceOfPsidSspRange.h"
+#include "PsidSspRange.h"
 }
 
 namespace v2xpki::cert {
@@ -163,6 +171,47 @@ CertInfo from_struct(const struct CertificateBase *cert, const std::vector<uint8
     if (cert->toBeSigned && cert->toBeSigned->validityPeriod) {
         ci.validity_start = static_cast<uint32_t>(cert->toBeSigned->validityPeriod->start);
         ci.validity_duration_seconds = duration_seconds(cert->toBeSigned->validityPeriod->duration);
+    }
+
+    if (cert->toBeSigned && cert->toBeSigned->appPermissions) {
+        for (int i = 0; i < cert->toBeSigned->appPermissions->list.count; ++i) {
+            auto *e = cert->toBeSigned->appPermissions->list.array[i];
+            PsidSspEntry entry(e->psid);
+            if (e->ssp) {
+                // BitmapSsp is an OCTET_STRING alias of the same layout as opaque.
+                auto bytes = octet::bytes(e->ssp->present == ServiceSpecificPermissions_PR_bitmapSsp
+                                              ? &e->ssp->choice.bitmapSsp
+                                              : &e->ssp->choice.opaque);
+                auto ssp = Ssp::from(bytes);
+                // Fail closed; an empty ssp would match anything.
+                if (!ssp) {
+                    ci.cert_bytes.clear();
+                    break;
+                }
+                entry.ssp = *ssp;
+            }
+            ci.app_permissions.push_back(entry);
+        }
+    }
+
+    if (cert->toBeSigned && cert->toBeSigned->certIssuePermissions) {
+        for (int i = 0; i < cert->toBeSigned->certIssuePermissions->list.count; ++i) {
+            auto *g = cert->toBeSigned->certIssuePermissions->list.array[i];
+            IssuePermissionEntry entry;
+            entry.min_chain_length = g->minChainLength ? *g->minChainLength : 1;
+            entry.chain_length_range = g->chainLengthRange;
+            if (g->subjectPermissions) {
+                if (g->subjectPermissions->present == SubjectPermissions_PR_all) {
+                    entry.all_psids = true;
+                } else if (g->subjectPermissions->present == SubjectPermissions_PR_explicit &&
+                           g->subjectPermissions->choice.Explicit) {
+                    auto *ranges = g->subjectPermissions->choice.Explicit;
+                    for (int j = 0; j < ranges->list.count; ++j)
+                        entry.psids.push_back(ranges->list.array[j]->psid);
+                }
+            }
+            ci.cert_issue_permissions.push_back(std::move(entry));
+        }
     }
 
     // TBS bytes (for signature verification)

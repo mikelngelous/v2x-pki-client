@@ -29,6 +29,7 @@ extern "C" {
 #include "Duration.h"
 #include "SequenceOfPsidSsp.h"
 #include "PsidSsp.h"
+#include "ServiceSpecificPermissions.h"
 #include "CertificateBase.h"
 #include "Ieee1609Dot2Data.h"
 #include "asn_application.h"
@@ -66,8 +67,8 @@ bool validate_at_record(const AtRecord& rec, std::string* err) {
         if (err) *err = "requested_psids must not be empty";
         return false;
     }
-    for (auto psid : rec.requested_psids) {
-        if (psid < 0) {
+    for (const auto& e : rec.requested_psids) {
+        if (e.psid < 0) {
             if (err) *err = "psid values must be non-negative";
             return false;
         }
@@ -155,9 +156,15 @@ Result<AtRequestResult> encode_at_request(const AtRequestDescription& desc, cons
     attrs->validityPeriod = vp;
 
     auto* perms = asn_calloc<SequenceOfPsidSsp_t>();
-    for (auto psid : desc.psids) {
+    for (const auto& e : desc.psids) {
         auto* entry = asn_calloc<PsidSsp_t>();
-        entry->psid = static_cast<unsigned long>(psid);
+        entry->psid = static_cast<unsigned long>(e.psid);
+        if (!e.ssp.empty()) {
+            auto* ssp = asn_calloc<ServiceSpecificPermissions_t>();
+            ssp->present = ServiceSpecificPermissions_PR_bitmapSsp;
+            octet::set(&ssp->choice.bitmapSsp, e.ssp.data(), e.ssp.size());
+            entry->ssp = ssp;
+        }
         ASN_SEQUENCE_ADD(&perms->list, entry);
     }
     attrs->appPermissions = perms;

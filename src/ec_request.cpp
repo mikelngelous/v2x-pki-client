@@ -22,6 +22,7 @@ extern "C" {
 #include "Duration.h"
 #include "SequenceOfPsidSsp.h"
 #include "PsidSsp.h"
+#include "ServiceSpecificPermissions.h"
 #include "CertificateBase.h"
 #include "Ieee1609Dot2Data.h"
 #include "EtsiTs102941MessagesCa_EtsiTs102941Data.h"
@@ -61,10 +62,14 @@ bool validate_ec_record(const EcRecord& rec, std::string* err) {
                 "canonical_public_key must be uncompressed (0x04 prefix, correct size for curve)";
         return false;
     }
-    if (rec.requested_psids.size() != 1 || rec.requested_psids[0] != kPsidScr) {
+    if (rec.requested_psids.size() != 1 || rec.requested_psids[0].psid != kPsidScr) {
         if (err)
             *err = "EC requested_psids must be exactly {kPsidScr} (TS 103 097 §7.2.2); "
                    "application PSIDs belong on the AT";
+        return false;
+    }
+    if (rec.requested_psids[0].ssp.size() > kMaxBitmapSspLen) {
+        if (err) *err = "ssp exceeds BitmapSsp SIZE(0..31)";
         return false;
     }
     if (rec.validity_period_days <= 0 || rec.validity_period_days > 3650) {
@@ -134,9 +139,15 @@ Result<EcRequestResult> encode_ec_request(const EcRequestDescription& desc, cons
     attrs->validityPeriod = vp;
 
     auto* perms = asn_calloc<SequenceOfPsidSsp_t>();
-    for (auto psid : desc.psids) {
+    for (const auto& e : desc.psids) {
         auto* entry = asn_calloc<PsidSsp_t>();
-        entry->psid = static_cast<unsigned long>(psid);
+        entry->psid = static_cast<unsigned long>(e.psid);
+        if (!e.ssp.empty()) {
+            auto* ssp = asn_calloc<ServiceSpecificPermissions_t>();
+            ssp->present = ServiceSpecificPermissions_PR_bitmapSsp;
+            octet::set(&ssp->choice.bitmapSsp, e.ssp.data(), e.ssp.size());
+            entry->ssp = ssp;
+        }
         ASN_SEQUENCE_ADD(&perms->list, entry);
     }
     attrs->appPermissions = perms;

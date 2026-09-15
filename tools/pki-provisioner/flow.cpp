@@ -216,7 +216,7 @@ std::optional<std::array<uint8_t, 8>> rotate_at(HttpClient& http, const TrustAnc
     rec.at_public_key = at_kp->public_key;
     rec.aa_hashed_id_8 = ta.aa.hashed_id_8;
     rec.ea_hashed_id_8 = ta.ea.hashed_id_8;
-    rec.requested_psids = psids;
+    rec.requested_psids.assign(psids.begin(), psids.end());
     rec.validity_period_hours = validity_hours;
     // ecSignature is signed with the EC cert's curve
     rec.curve = ec.cert.curve;

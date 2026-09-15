@@ -27,6 +27,14 @@ public:
         return from(v.data(), v.size());
     }
 
+    template <size_t M> static StaticBytes from_array(const std::array<uint8_t, M>& a) {
+        static_assert(M <= N, "array exceeds StaticBytes capacity");
+        StaticBytes b;
+        std::copy_n(a.begin(), M, b.data_.begin());
+        b.len_ = M;
+        return b;
+    }
+
     std::vector<uint8_t> to_vector() const { return std::vector<uint8_t>(begin(), end()); }
 
     static constexpr size_t capacity() { return N; }

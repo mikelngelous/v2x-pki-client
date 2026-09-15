@@ -119,6 +119,9 @@ constexpr std::int64_t unix_to_tai_micros(std::int64_t unix_micros) {
 // TS 102 941 v2 PSID for Secured Certificate Request (SCR) = 623 (0x26F)
 inline constexpr std::int64_t kPsidScr = 623;
 
+// ServiceSpecificPermissions.bitmapSsp OCTET STRING (SIZE(0..31)), IEEE 1609.2 BaseTypes.
+inline constexpr std::size_t kMaxBitmapSspLen = 31;
+
 // IEEE 1609.2 protocol version
 inline constexpr long kIeee1609Dot2Version = 3;
 

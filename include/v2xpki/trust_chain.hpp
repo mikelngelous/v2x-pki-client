@@ -16,6 +16,30 @@ class RevocationStore;
 
 int64_t current_tai_seconds();
 
+// TS 102 941 v2.2.1 Annex B.1: "the originating ITS-S shall provide SSP information".
+using Ssp = StaticBytes<kMaxBitmapSspLen>;
+
+struct PsidSspEntry {
+    int64_t psid = 0;
+    Ssp ssp;
+
+    PsidSspEntry() = default;
+    PsidSspEntry(int64_t p)
+        : psid(p) {}
+    PsidSspEntry(int64_t p, const Ssp& s)
+        : psid(p)
+        , ssp(s) {}
+};
+
+// IEEE 1609.2 §5.1.2 PsidGroupPermissions.
+struct IssuePermissionEntry {
+    bool all_psids = false;
+    std::vector<int64_t> psids;
+    int64_t min_chain_length = 1;
+    int64_t chain_length_range = 0;
+    // TODO: sspRange and eeType (both present in real L0 material).
+};
+
 struct CertInfo {
     StaticBytes<kMaxCoerMessageLen> cert_bytes; // COER-encoded cert (wire format)
     std::array<uint8_t, 8> hashed_id_8; // SHA-256(cert_bytes)[-8:]
@@ -35,6 +59,9 @@ struct CertInfo {
     // Zero = no usable duration, and reads as already expired (see cert_parse).
     uint64_t validity_duration_seconds = 0;
     std::string label; // descriptive name
+    // TODO: bounded containers for the permission lists (no fixed-capacity vector in the model).
+    std::vector<PsidSspEntry> app_permissions;
+    std::vector<IssuePermissionEntry> cert_issue_permissions;
 
     // TS 103 097 v2.2.1 §6: "start inclusive and the end exclusive". Not stated in v1.4.1.
     bool valid_at(int64_t tai_seconds) const {
@@ -44,6 +71,12 @@ struct CertInfo {
                tai_seconds < start + static_cast<int64_t>(validity_duration_seconds);
     }
 };
+
+// TODO: SSP-range and bitmap-bit matching.
+bool has_permission(const CertInfo& cert, int64_t psid, const Ssp& ssp = {});
+
+// TODO: wire into validate_chain and enforce depth; real L0 issuers disagree on minChainLength.
+bool issuer_authorizes_psid(const CertInfo& issuer, int64_t psid);
 
 class TrustChain {
 public:

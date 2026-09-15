@@ -77,6 +77,21 @@ std::optional<CertInfo> TrustChain::find_by_hashed_id_8(const std::array<uint8_t
 
 int64_t current_tai_seconds() { return unix_to_tai_seconds(static_cast<int64_t>(time(nullptr))); }
 
+bool has_permission(const CertInfo& cert, int64_t psid, const Ssp& ssp) {
+    return std::any_of(cert.app_permissions.begin(), cert.app_permissions.end(),
+                       [&](const PsidSspEntry& e) {
+                           return e.psid == psid && (ssp.empty() || e.ssp == ssp);
+                       });
+}
+
+bool issuer_authorizes_psid(const CertInfo& issuer, int64_t psid) {
+    return std::any_of(issuer.cert_issue_permissions.begin(), issuer.cert_issue_permissions.end(),
+                       [&](const IssuePermissionEntry& g) {
+                           return g.all_psids ||
+                                  std::find(g.psids.begin(), g.psids.end(), psid) != g.psids.end();
+                       });
+}
+
 bool TrustChain::validate_chain(const CertInfo& at_cert, int64_t now_tai) const {
     if (at_cert.is_self_signed) return false;
     if (!at_cert.valid_at(now_tai)) return false;

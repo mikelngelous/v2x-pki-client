@@ -21,7 +21,7 @@ namespace v2xpki {
 struct EcRecord {
     StaticBytes<kP384PublicKeyLen> canonical_public_key; // uncompressed (65B P-256, 97B P-384)
     std::array<uint8_t, 8> ea_hashed_id_8; // target EA
-    std::vector<int64_t> requested_psids; // requested appPermissions
+    std::vector<PsidSspEntry> requested_psids;
     int64_t validity_period_days = 30;
     Curve curve = Curve::NistP256;
     std::string its_id = "v2xpki-its-s"; // ITS-S canonical identifier (1-64 bytes)
@@ -35,7 +35,7 @@ bool validate_ec_record(const EcRecord& rec, std::string* err = nullptr);
 struct EcRequestDescription {
     std::string its_id; // ITS-S identifier
     StaticBytes<kP384PublicKeyLen> verification_key; // uncompressed (65B or 97B)
-    std::vector<int64_t> psids;
+    std::vector<PsidSspEntry> psids;
     uint32_t validity_start; // TAI epoch seconds
     uint16_t validity_duration_hours;
     std::array<uint8_t, 8> ea_hid8;
