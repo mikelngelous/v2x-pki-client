@@ -4,14 +4,24 @@
 #include <gtest/gtest.h>
 
 #include "v2xpki/sizes.hpp"
+#include "v2xpki/crypto_ec.hpp"
+#include "v2xpki/trust_chain.hpp"
 #include "internal/asn_ptr.hpp"
 #include "internal/coer.hpp"
+#include "internal/curve_point.hpp"
+#include "internal/signed_envelope.hpp"
 
 #include <cstdio>
 #include <cstring>
 
 extern "C" {
 #include "InnerEcRequest.h"
+#include "InnerEcRequestSignedForPop.h"
+#include "InnerAtRequest.h"
+#include "EcSignature.h"
+#include "EtsiTs103097Data-SignedExternalPayload.h"
+#include "EtsiTs102941MessagesCa_EtsiTs102941Data.h"
+#include "EtsiTs102941MessagesCa_EtsiTs102941DataContent.h"
 #include "SharedAtRequest.h"
 #include "ToBeSignedData.h"
 #include "Ieee1609Dot2Data.h"
@@ -204,22 +214,84 @@ TEST(GoldenBytesTest, TbsData) {
     ASN_STRUCT_FREE(asn_DEF_ToBeSignedData, decoded);
 }
 
+// The CHOICE tag byte comes from asn1c, so the expectations below are checked against the .asn.
+static std::vector<uint8_t> encode_data_content(EtsiTs102941MessagesCa_EtsiTs102941DataContent_t
+                                                    *content) {
+    EtsiTs102941MessagesCa_EtsiTs102941Data_t data{};
+    data.version = 1;
+    data.content = reinterpret_cast<struct EtsiTs102941DataContent *>(content);
+
+    auto bytes = coer::encode(&asn_DEF_EtsiTs102941MessagesCa_EtsiTs102941Data, &data);
+    ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_EtsiTs102941MessagesCa_EtsiTs102941Data, &data);
+    return bytes;
+}
+
 TEST(GoldenBytesTest, EtsiPrefix) {
+    auto kp = crypto::generate_keypair(Curve::NistP256);
+    ASSERT_TRUE(kp.has_value());
+
     auto inner = build_fixed_inner_ec_request();
     ASSERT_FALSE(inner.empty());
+    auto pop_signed = sign::build_self_signed(inner, kp->private_key.to_vector(), Curve::NistP256);
+    ASSERT_FALSE(pop_signed.empty());
+    auto enrolment_request = asn_decode<
+        InnerEcRequestSignedForPop_t>(asn_DEF_InnerEcRequestSignedForPop, pop_signed.data(),
+                                      pop_signed.size());
+    ASSERT_TRUE(enrolment_request);
 
-    std::vector<uint8_t> ec_framed;
-    ec_framed.push_back(0x01);
-    ec_framed.push_back(0x80);
-    ec_framed.insert(ec_framed.end(), inner.begin(), inner.end());
-    EXPECT_EQ(ec_framed.size(), inner.size() + 2);
+    auto *ec_content = asn_calloc<EtsiTs102941MessagesCa_EtsiTs102941DataContent_t>();
+    ec_content->present = EtsiTs102941MessagesCa_EtsiTs102941DataContent_PR_enrolmentRequest;
+    // Typedef of Ieee1609Dot2Data; the CHOICE union only forward-declares the tag, hence the cast.
+    ec_content->choice.enrolmentRequest = reinterpret_cast<
+        struct InnerEcRequestSignedForPop *>(enrolment_request.release());
+
+    auto ec_framed = encode_data_content(ec_content);
+    ASSERT_GE(ec_framed.size(), 2u);
     EXPECT_EQ(ec_framed[0], 0x01);
     EXPECT_EQ(ec_framed[1], 0x80);
 
-    std::vector<uint8_t> at_framed;
-    at_framed.push_back(0x01);
-    at_framed.push_back(0x82);
-    at_framed.insert(at_framed.end(), inner.begin(), inner.end());
+    auto shared = build_fixed_shared_at_request();
+    ASSERT_FALSE(shared.empty());
+    auto shared_decoded = asn_decode<SharedAtRequest_t>(asn_DEF_SharedAtRequest, shared.data(),
+                                                        shared.size());
+    ASSERT_TRUE(shared_decoded);
+
+    auto *pkeys = asn_calloc<PublicKeys_t>();
+    auto *pvk = asn_calloc<PublicVerificationKey_t>();
+    pvk->present = PublicVerificationKey_PR_ecdsaNistP256;
+    pvk->choice.ecdsaNistP256 = point::from_sec1(kp->public_key.to_vector());
+    pkeys->verificationKey = pvk;
+
+    auto ec_cert = cert_utils::build_root_cert("ec_test", kp->public_key.to_vector(),
+                                               kp->private_key.to_vector());
+    ASSERT_TRUE(ec_cert.has_value());
+    auto ext_hash = crypto::hash_sha256(shared);
+    auto signed_ext = sign::build_external_payload(ext_hash, *ec_cert, kp->private_key.to_vector(),
+                                                   Curve::NistP256);
+    ASSERT_FALSE(signed_ext.empty());
+    auto ext_decoded = asn_decode<
+        EtsiTs103097Data_SignedExternalPayload_t>(asn_DEF_EtsiTs103097Data_SignedExternalPayload,
+                                                  signed_ext.data(), signed_ext.size());
+    ASSERT_TRUE(ext_decoded);
+
+    auto *ec_sig = asn_calloc<EcSignature_t>();
+    ec_sig->present = EcSignature_PR_ecSignature;
+    ec_sig->choice.ecSignature = reinterpret_cast<
+        struct EtsiTs103097Data_SignedExternalPayload *>(ext_decoded.release());
+
+    auto *inner_at = asn_calloc<InnerAtRequest_t>();
+    inner_at->publicKeys = pkeys;
+    uint8_t zero_hmac[32] = {};
+    octet::set(&inner_at->hmacKey, zero_hmac, sizeof(zero_hmac));
+    inner_at->sharedAtRequest = shared_decoded.release();
+    inner_at->ecSignature = ec_sig;
+
+    auto *at_content = asn_calloc<EtsiTs102941MessagesCa_EtsiTs102941DataContent_t>();
+    at_content->present = EtsiTs102941MessagesCa_EtsiTs102941DataContent_PR_authorizationRequest;
+    at_content->choice.authorizationRequest = inner_at;
+
+    auto at_framed = encode_data_content(at_content);
+    ASSERT_GE(at_framed.size(), 2u);
     EXPECT_EQ(at_framed[0], 0x01);
     EXPECT_EQ(at_framed[1], 0x82);
 }
