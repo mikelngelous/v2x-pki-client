@@ -113,6 +113,20 @@ TEST_F(KeyStoreTest, Overwrite) {
     EXPECT_EQ(loaded->private_key, kp2->private_key);
 }
 
+TEST(KeyStoreConstruction, EmptyDirDoesNotThrow) {
+    PlaintextFileKeyStore ks{std::filesystem::path{}};
+    auto h = *KeyHandle::from("any");
+    EXPECT_FALSE(ks.load_keypair(h).has_value());
+}
+
+TEST(KeyStoreConstruction, UncreatableDirDoesNotThrow) {
+    PlaintextFileKeyStore ks{std::filesystem::path{"/proc/v2xpki-cannot-create-here"}};
+    auto h = *KeyHandle::from("any");
+    auto kp = generate_keypair();
+    ASSERT_TRUE(kp.has_value());
+    EXPECT_FALSE(ks.store_keypair(h, *kp));
+}
+
 TEST(KeyHandleTest, RejectsPathTraversal) {
     EXPECT_FALSE(KeyHandle::from("../../etc/cron.d/evil").has_value());
     EXPECT_FALSE(KeyHandle::from("..").has_value());

@@ -122,7 +122,9 @@ std::optional<KeyPair> extract_keypair(EVP_PKEY *pkey) {
 
 PlaintextFileKeyStore::PlaintextFileKeyStore(std::filesystem::path keystore_dir)
     : dir_(std::move(keystore_dir)) {
-    std::filesystem::create_directories(dir_);
+    // No-throw overload: an unusable dir surfaces as nullopt/false on first key access instead.
+    std::error_code ec;
+    std::filesystem::create_directories(dir_, ec);
 }
 
 std::filesystem::path PlaintextFileKeyStore::pem_path(const KeyHandle &handle) const {
