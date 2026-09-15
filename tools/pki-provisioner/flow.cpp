@@ -182,8 +182,8 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int
         return std::nullopt;
     }
     if (resp->response_code != EnrolmentResponseCode::Ok || !resp->certificate) {
-        fprintf(stderr, "[pki-provisioner] FATAL: EC response rejected (code=%d)\n",
-                static_cast<int>(resp->response_code));
+        fprintf(stderr, "[pki-provisioner] FATAL: EC response rejected (%s)\n",
+                to_string(resp->response_code));
         return std::nullopt;
     }
 
@@ -265,8 +265,8 @@ std::optional<std::array<uint8_t, 8>> rotate_at(HttpClient& http, const TrustAnc
         return std::nullopt;
     }
     if (resp->response_code != AuthorizationResponseCode::Ok) {
-        fprintf(stderr, "[pki-provisioner] ERROR: AT rejected (code=%d)\n",
-                static_cast<int>(resp->response_code));
+        fprintf(stderr, "[pki-provisioner] ERROR: AT rejected (%s)\n",
+                to_string(resp->response_code));
         return std::nullopt;
     }
     if (!resp->certificate) {

@@ -71,6 +71,8 @@ struct PkiClient::Impl {
     PlaintextFileKeyStore keystore;
     RevocationStore revocation;
     std::optional<TrustTopology> topology;
+    std::optional<EnrolmentResponseCode> last_ec_code;
+    std::optional<AuthorizationResponseCode> last_at_code;
 
     Impl(const PkiClientConfig& cfg)
         : config(cfg)
@@ -91,8 +93,16 @@ PkiClient::~PkiClient() = default;
 const TrustChain& PkiClient::trust_chain() const { return impl_->trust; }
 KeyStore& PkiClient::key_store() { return impl_->keystore; }
 
+std::optional<EnrolmentResponseCode> PkiClient::last_enrolment_response_code() const {
+    return impl_->last_ec_code;
+}
+std::optional<AuthorizationResponseCode> PkiClient::last_authorization_response_code() const {
+    return impl_->last_at_code;
+}
+
 Result<CertInfo> PkiClient::request_enrolment_credential(const KeyHandle& canonical,
                                                          const EcRecord& rec) {
+    impl_->last_ec_code.reset();
 
     std::string err;
     if (!validate_ec_record(rec, &err)) return Error::InvalidArgument;
@@ -115,7 +125,11 @@ Result<CertInfo> PkiClient::request_enrolment_credential(const KeyHandle& canoni
                                       req_result->request_aes_key.to_vector(),
                                       req_result->encoded.to_vector(), *ea_opt);
     if (!ec_resp) return ec_resp.error();
-    if (ec_resp->response_code != EnrolmentResponseCode::Ok) return Error::Protocol;
+    impl_->last_ec_code = ec_resp->response_code;
+    if (ec_resp->response_code != EnrolmentResponseCode::Ok) {
+        log(impl_->config, "[enrol] EA rejected: ", to_string(ec_resp->response_code), "\n");
+        return Error::Protocol;
+    }
 
     if (!ec_resp->certificate) return Error::Protocol;
 
@@ -131,6 +145,7 @@ Result<CertInfo> PkiClient::request_authorization_ticket(const KeyHandle& ec_han
                                                          const CertInfo& ec_cert,
                                                          const KeyHandle& at_handle,
                                                          const AtRecord& rec) {
+    impl_->last_at_code.reset();
 
     std::string err;
     if (!validate_at_record(rec, &err)) return Error::InvalidArgument;
@@ -162,7 +177,11 @@ Result<CertInfo> PkiClient::request_authorization_ticket(const KeyHandle& ec_han
                                       req_result->request_aes_key.to_vector(),
                                       req_result->encoded.to_vector(), *aa_opt);
     if (!at_resp) return at_resp.error();
-    if (at_resp->response_code != AuthorizationResponseCode::Ok) return Error::Protocol;
+    impl_->last_at_code = at_resp->response_code;
+    if (at_resp->response_code != AuthorizationResponseCode::Ok) {
+        log(impl_->config, "[request-at] AA rejected: ", to_string(at_resp->response_code), "\n");
+        return Error::Protocol;
+    }
 
     if (!at_resp->certificate) return Error::Protocol;
 

@@ -145,6 +145,35 @@ TEST_F(FacadeTest, EcRequestNoEa) {
     EXPECT_EQ(result.error(), Error::NotFound);
 }
 
+TEST_F(FacadeTest, ResponseCodeOnlySetWhenAReplyWasDecoded) {
+    PkiClientConfig cfg;
+    cfg.ea_url = "http://localhost:1/ec-request";
+    cfg.trust_dir = trust_dir_;
+    cfg.keystore_dir = keys_dir_;
+    cfg.timeout = std::chrono::seconds{2};
+    cfg.verify_tls = false;
+    PkiClient client(cfg);
+
+    EXPECT_FALSE(client.last_enrolment_response_code().has_value());
+    EXPECT_FALSE(client.last_authorization_response_code().has_value());
+
+    auto canonical = crypto::generate_keypair();
+    ASSERT_TRUE(canonical.has_value());
+    auto handle = *KeyHandle::from("canonical_rc");
+    client.key_store().store_keypair(handle, *canonical);
+
+    EcRecord rec;
+    rec.canonical_public_key = canonical->public_key;
+    rec.ea_hashed_id_8 = rca_cert_.hashed_id_8;
+    rec.requested_psids = {kPsidScr};
+    rec.validity_period_days = 30;
+
+    auto result = client.request_enrolment_credential(handle, rec);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_NE(result.error(), Error::Protocol);
+    EXPECT_FALSE(client.last_enrolment_response_code().has_value());
+}
+
 TEST_F(FacadeTest, AtRequestNoAa) {
     PkiClientConfig cfg;
     cfg.aa_url = "http://localhost:1/at-request";

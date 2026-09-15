@@ -31,7 +31,7 @@ struct PkiClientConfig {
     std::string tlm_hid8; // pinned TLM HashedId8 (uppercase hex)
     std::chrono::seconds timeout{30};
     bool verify_tls = true;
-    std::function<void(const std::string&)> log; // discover_trust() diagnostics; empty = silent
+    std::function<void(const std::string&)> log; // discovery/rejection diagnostics; empty = silent
 };
 
 class PkiClient {
@@ -77,6 +77,11 @@ public:
     // --- Accessors ---
     const TrustChain& trust_chain() const;
     KeyStore& key_store();
+
+    // Lets an Error::Protocol be told apart as transient or permanent (TS 102 941 Annex A).
+    // Empty when the last request produced no decodable reply.
+    std::optional<EnrolmentResponseCode> last_enrolment_response_code() const;
+    std::optional<AuthorizationResponseCode> last_authorization_response_code() const;
 
 private:
     struct Impl;
