@@ -64,6 +64,21 @@ static std::string body_to_string(const std::vector<uint8_t> &body) {
     return {body.begin(), body.end()};
 }
 
+// TS 102 941 §6.1.2: the EA knows the canonical key before enrolment (testbed channel).
+// The id follows the key because one bound to another key is refused.
+static std::optional<std::string> register_station(HttpClient &http,
+                                                   const std::vector<uint8_t> &canonical_pub) {
+    auto digest = crypto::hash_sha256(canonical_pub);
+    std::string its_id = "v2xpki-ci-" + bytes_to_hex_upper(digest.data(), 8);
+    std::string json = "{\"its_id\":\"" + its_id + "\",\"canonical_public_key\":\"" +
+                       bytes_to_hex_upper(canonical_pub.data(), canonical_pub.size()) +
+                       "\",\"curve\":\"ecdsaNistP256\"}";
+    auto resp = http.post(std::string(CASTELL_URL) + "/register",
+                          std::vector<uint8_t>(json.begin(), json.end()), "application/json");
+    if (!resp || (resp->status_code != 200 && resp->status_code != 201)) return std::nullopt;
+    return its_id;
+}
+
 static std::vector<uint8_t> get_octet_bytes(const OCTET_STRING_t *os) {
     if (!os || !os->buf || os->size == 0) return {};
     return {os->buf, os->buf + os->size};
@@ -347,6 +362,8 @@ TEST_F(CastellTest, E2_EcRequestToCastell) {
 
     auto kp = crypto::generate_keypair();
     ASSERT_TRUE(kp.has_value());
+    auto its_id = register_station(http_, kp->public_key.to_vector());
+    ASSERT_TRUE(its_id.has_value()) << "station registration failed";
 
     PkiClientConfig cfg;
     cfg.ea_url = std::string(CASTELL_URL) + "/ec-request";
@@ -366,15 +383,23 @@ TEST_F(CastellTest, E2_EcRequestToCastell) {
     EcRecord rec;
     rec.canonical_public_key = kp->public_key;
     rec.ea_hashed_id_8 = ea_hid8;
-    rec.requested_psids = {kPsidScr};
+    rec.requested_psids = {ec_request_permission()};
     rec.validity_period_days = 30;
+    rec.its_id = *its_id;
 
     auto result = client.request_enrolment_credential(handle, rec);
     fs::remove_all(tmp);
 
-    ASSERT_TRUE(result) << "EC request failed: error " << static_cast<int>(result.error());
+    ASSERT_TRUE(result) << "EC request failed: " << to_string(result.error()) << ", EA said: "
+                        << (client.last_enrolment_response_code()
+                                ? to_string(*client.last_enrolment_response_code())
+                                : "(no decodable reply)");
     EXPECT_GT(result->cert_bytes.size(), 50u);
     EXPECT_EQ(result->issuer_hash_id_8, ea_hid8);
+    // TS 102 941 Annex B.1: the SSP must be on the issued EC.
+    ASSERT_EQ(result->app_permissions.size(), 1u);
+    EXPECT_EQ(result->app_permissions[0].psid, kPsidScr);
+    EXPECT_EQ(result->app_permissions[0].ssp, Ssp::from_array(kSspScrEc));
 }
 
 // ==================== Group F: Verify Hardening ====================

@@ -41,7 +41,7 @@ TEST_F(EcRequestTest, ValidateOk) {
     EcRecord rec;
     rec.canonical_public_key = canonical_keys_.public_key;
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
-    rec.requested_psids = {kPsidScr};
+    rec.requested_psids = {ec_request_permission()};
     rec.validity_period_days = 30;
     EXPECT_TRUE(validate_ec_record(rec));
 }
@@ -56,6 +56,45 @@ TEST_F(EcRequestTest, ValidateRejectsApplicationPsid) {
     std::string err;
     EXPECT_FALSE(validate_ec_record(rec, &err));
     EXPECT_NE(err.find("kPsidScr"), std::string::npos);
+}
+
+namespace {
+EcRecord ec_record_with_ssp(const KeyPair& canonical, const CertInfo& ea,
+                            std::initializer_list<uint8_t> ssp) {
+    EcRecord rec;
+    rec.canonical_public_key = canonical.public_key;
+    rec.ea_hashed_id_8 = ea.hashed_id_8;
+    rec.requested_psids = {PsidSspEntry(kPsidScr, *Ssp::from(std::vector<uint8_t>(ssp)))};
+    rec.validity_period_days = 30;
+    return rec;
+}
+} // namespace
+
+TEST_F(EcRequestTest, ValidateRejectsMissingSsp) {
+    EXPECT_FALSE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {})));
+}
+
+TEST_F(EcRequestTest, ValidateRejectsSspLength) {
+    EXPECT_FALSE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {0x01})));
+    EXPECT_FALSE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_,
+                                                       {0x01, 0xC0, 0x00})));
+}
+
+TEST_F(EcRequestTest, ValidateRejectsSspVersion) {
+    EXPECT_FALSE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {0x00, 0xC0})));
+    EXPECT_FALSE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {0x02, 0xC0})));
+}
+
+TEST_F(EcRequestTest, ValidateRejectsSspForeignBits) {
+    EXPECT_FALSE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {0x01, 0x20})));
+    EXPECT_FALSE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {0x01, 0xE0})));
+    EXPECT_FALSE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {0x01, 0x00})));
+}
+
+TEST_F(EcRequestTest, ValidateAcceptsSspSubset) {
+    EXPECT_TRUE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {0x01, 0x80})));
+    EXPECT_TRUE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {0x01, 0x40})));
+    EXPECT_TRUE(validate_ec_record(ec_record_with_ssp(canonical_keys_, ea_cert_, {0x01, 0xC0})));
 }
 
 TEST_F(EcRequestTest, ValidateBadKey) {
@@ -88,7 +127,7 @@ TEST_F(EcRequestTest, ValidateBadValidity) {
     EcRecord rec;
     rec.canonical_public_key = canonical_keys_.public_key;
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
-    rec.requested_psids = {kPsidScr};
+    rec.requested_psids = {ec_request_permission()};
     rec.validity_period_days = 0;
     EXPECT_FALSE(validate_ec_record(rec));
 

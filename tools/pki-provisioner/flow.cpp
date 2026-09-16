@@ -137,7 +137,7 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int
     EcRecord rec;
     rec.canonical_public_key = canonical_kp->public_key;
     rec.ea_hashed_id_8 = ta.ea.hashed_id_8;
-    rec.requested_psids = {kPsidScr};
+    rec.requested_psids = {ec_request_permission()};
     rec.validity_period_days = validity_days;
     rec.curve = curve;
 

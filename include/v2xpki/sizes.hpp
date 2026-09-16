@@ -3,6 +3,7 @@
 // Compile-time constants, strong types, and curve descriptors.
 
 #include <cstddef>
+#include <array>
 #include <cstdint>
 
 namespace v2xpki {
@@ -122,6 +123,15 @@ inline constexpr std::int64_t kPsidScr = 623;
 // ServiceSpecificPermissions.bitmapSsp OCTET STRING (SIZE(0..31)), IEEE 1609.2 BaseTypes.
 inline constexpr std::size_t kMaxBitmapSspLen = 31;
 
+// TS 102 941 Annex B.4: "shall be of 2 octets length"; version (B.1), then Table B.5 bits.
+inline constexpr std::size_t kSspScrLen = 2;
+inline constexpr std::uint8_t kSspScrVersion = 0x01;
+inline constexpr std::uint8_t kSspScrEnrolmentRequest = 0x80;
+inline constexpr std::uint8_t kSspScrAuthorizationRequest = 0x40;
+// Table B.6, EC row.
+inline constexpr std::uint8_t kSspScrEcMask = kSspScrEnrolmentRequest | kSspScrAuthorizationRequest;
+inline constexpr std::array<std::uint8_t, kSspScrLen> kSspScrEc = {kSspScrVersion, kSspScrEcMask};
+
 // IEEE 1609.2 protocol version
 inline constexpr long kIeee1609Dot2Version = 3;
 
@@ -165,7 +175,7 @@ constexpr const char* to_string(EnrolmentResponseCode c) noexcept {
     return "unknown";
 }
 
-// EtsiTs102941TypesAuthorization.AuthorizationResponseCode (0..19)
+// EtsiTs102941TypesAuthorization.AuthorizationResponseCode (0..26)
 enum class AuthorizationResponseCode : int {
     Ok = 0,
     ItsAaCantParse,

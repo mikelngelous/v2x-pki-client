@@ -27,6 +27,8 @@ struct EcRecord {
     std::string its_id = "v2xpki-its-s"; // ITS-S canonical identifier (1-64 bytes)
 };
 
+inline PsidSspEntry ec_request_permission() { return {kPsidScr, Ssp::from_array(kSspScrEc)}; }
+
 // --- Validator ---
 bool validate_ec_record(const EcRecord& rec, std::string* err = nullptr);
 

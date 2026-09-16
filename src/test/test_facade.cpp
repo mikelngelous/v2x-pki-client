@@ -137,7 +137,7 @@ TEST_F(FacadeTest, EcRequestNoEa) {
     EcRecord rec;
     rec.canonical_public_key = canonical->public_key;
     rec.ea_hashed_id_8 = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-    rec.requested_psids = {kPsidScr};
+    rec.requested_psids = {ec_request_permission()};
     rec.validity_period_days = 30;
 
     auto result = client.request_enrolment_credential(handle, rec);
@@ -165,7 +165,7 @@ TEST_F(FacadeTest, ResponseCodeOnlySetWhenAReplyWasDecoded) {
     EcRecord rec;
     rec.canonical_public_key = canonical->public_key;
     rec.ea_hashed_id_8 = rca_cert_.hashed_id_8;
-    rec.requested_psids = {kPsidScr};
+    rec.requested_psids = {ec_request_permission()};
     rec.validity_period_days = 30;
 
     auto result = client.request_enrolment_credential(handle, rec);

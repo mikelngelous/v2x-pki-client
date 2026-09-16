@@ -68,8 +68,14 @@ bool validate_ec_record(const EcRecord& rec, std::string* err) {
                    "application PSIDs belong on the AT";
         return false;
     }
-    if (rec.requested_psids[0].ssp.size() > kMaxBitmapSspLen) {
-        if (err) *err = "ssp exceeds BitmapSsp SIZE(0..31)";
+    const auto& ssp = rec.requested_psids[0].ssp;
+    if (ssp.size() != kSspScrLen || ssp[0] != kSspScrVersion) {
+        if (err) *err = "EC SSP must be 2 octets with version 1 (TS 102 941 Annex B.4)";
+        return false;
+    }
+    if (ssp[1] == 0 || (ssp[1] & ~kSspScrEcMask) != 0) {
+        if (err)
+            *err = "EC SSP may only carry Enrolment/Authorization Request (TS 102 941 Table B.6)";
         return false;
     }
     if (rec.validity_period_days <= 0 || rec.validity_period_days > 3650) {
