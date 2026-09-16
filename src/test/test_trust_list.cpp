@@ -8,10 +8,10 @@
 using namespace v2xpki;
 
 TEST(TrustListTest, Hid8HexUpper) {
-    std::array<uint8_t, 8> h = {0x74, 0x53, 0x4B, 0x8C, 0x39, 0x47, 0x79, 0xF4};
+    HashedId8 h = {0x74, 0x53, 0x4B, 0x8C, 0x39, 0x47, 0x79, 0xF4};
     EXPECT_EQ(hid8_hex_upper(h), "74534B8C394779F4");
 
-    std::array<uint8_t, 8> z = {};
+    HashedId8 z = {};
     EXPECT_EQ(hid8_hex_upper(z), "0000000000000000");
 }
 

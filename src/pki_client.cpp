@@ -23,7 +23,7 @@ namespace v2xpki {
 
 namespace {
 
-std::string hid8_to_hex(const std::array<uint8_t, 8>& hid8) {
+std::string hid8_to_hex(const HashedId8& hid8) {
     std::ostringstream oss;
     for (auto b : hid8) {
         oss << std::hex << std::setfill('0') << std::setw(2) << static_cast<int>(b);
@@ -32,7 +32,7 @@ std::string hid8_to_hex(const std::array<uint8_t, 8>& hid8) {
 }
 
 // Find DC URL for a given HID8 from DcInfo list, falling back to base_url.
-std::string find_dc_url(const std::vector<DcInfo>& dcs, const std::array<uint8_t, 8>& hid8,
+std::string find_dc_url(const std::vector<DcInfo>& dcs, const HashedId8& hid8,
                         const std::string& fallback_url) {
     for (const auto& dc : dcs) {
         for (const auto& served : dc.serves) {
@@ -217,7 +217,7 @@ Result<CertInfo> PkiClient::fetch_cert_by_name(const std::string& name) {
     return ci;
 }
 
-Result<CertInfo> PkiClient::fetch_cert_by_hashed_id_8(const std::array<uint8_t, 8>& hid8) {
+Result<CertInfo> PkiClient::fetch_cert_by_hashed_id_8(const HashedId8& hid8) {
     auto hex = hid8_to_hex(hid8);
     auto resp = impl_->http.get(impl_->config.tlm_url + "/lookup/" + hex);
     if (!resp) return resp.error();
@@ -363,7 +363,7 @@ Result<TrustTopology> PkiClient::discover_trust() {
     return result;
 }
 
-Result<CrlContents> PkiClient::fetch_crl(const std::array<uint8_t, 8>& rca_hid8) {
+Result<CrlContents> PkiClient::fetch_crl(const HashedId8& rca_hid8) {
     auto hex = hid8_hex_upper(rca_hid8);
     auto dc_url = impl_->topology
                       ? find_dc_url(impl_->topology->dcs, rca_hid8, impl_->config.tlm_url)

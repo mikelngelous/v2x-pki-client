@@ -11,6 +11,7 @@ namespace v2xpki {
 // --- Cryptographic sizes (P-256 / SHA-256 / AES-128-CCM) ---
 
 inline constexpr std::size_t kHashedId8Len = 8;
+using HashedId8 = std::array<std::uint8_t, kHashedId8Len>;
 inline constexpr std::size_t kP256ScalarLen = 32; // private key / sig component / coordinate
 inline constexpr std::size_t kP256PublicKeyLen = 65; // 0x04 || X || Y
 inline constexpr std::size_t kP256CompressedLen = 33; // 0x02|0x03 || X

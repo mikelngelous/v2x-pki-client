@@ -123,7 +123,7 @@ bool atomic_write_key_pem(const std::string &path, const std::vector<uint8_t> &p
     return atomic_write(path, pem_bytes);
 }
 
-std::string hex8(const std::array<uint8_t, 8> &a) {
+std::string hex8(const v2xpki::HashedId8 &a) {
     char buf[17];
     for (int i = 0; i < 8; i++)
         snprintf(buf + i * 2, 3, "%02X", a[i]);

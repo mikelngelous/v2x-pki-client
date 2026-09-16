@@ -48,8 +48,8 @@ Curve whole_cert_hash_curve(const struct CertificateBase *cert) {
     }
 }
 
-std::array<uint8_t, 8> truncate_hid8(const std::vector<uint8_t> &hash) {
-    std::array<uint8_t, 8> hid8{};
+HashedId8 truncate_hid8(const std::vector<uint8_t> &hash) {
+    HashedId8 hid8{};
     if (hash.size() < kHashedId8Len) return hid8;
     std::copy_n(hash.end() - kHashedId8Len, kHashedId8Len, hid8.begin());
     return hid8;
@@ -57,12 +57,11 @@ std::array<uint8_t, 8> truncate_hid8(const std::vector<uint8_t> &hash) {
 
 } // namespace
 
-std::array<uint8_t, 8> compute_hid8(const struct CertificateBase *cert,
-                                    const std::vector<uint8_t> &cert_coer) {
+HashedId8 compute_hid8(const struct CertificateBase *cert, const std::vector<uint8_t> &cert_coer) {
     return truncate_hid8(crypto::hash_for_curve(cert_coer, whole_cert_hash_curve(cert)));
 }
 
-std::array<uint8_t, 8> compute_hid8(const std::vector<uint8_t> &cert_coer) {
+HashedId8 compute_hid8(const std::vector<uint8_t> &cert_coer) {
     auto cert = asn_decode<CertificateBase_t>(asn_DEF_CertificateBase, cert_coer.data(),
                                               cert_coer.size());
     return compute_hid8(cert.get(), cert_coer);

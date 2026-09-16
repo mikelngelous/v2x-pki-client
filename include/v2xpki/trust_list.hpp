@@ -24,7 +24,7 @@ struct AaInfo {
 
 struct DcInfo {
     std::string url;
-    std::vector<std::array<uint8_t, 8>> serves;
+    std::vector<HashedId8> serves;
 };
 
 struct TrustTopology {
@@ -51,9 +51,9 @@ Result<TrustTopology> decode_rca_ctl(const std::vector<uint8_t>& coer,
                                      const std::vector<uint8_t>& rca_pubkey = {},
                                      const std::vector<uint8_t>& rca_cert_coer = {});
 
-std::string hid8_hex_upper(const std::array<uint8_t, 8>& hid8);
+std::string hid8_hex_upper(const HashedId8& hid8);
 
 // 16 hex chars, case-insensitive.
-std::optional<std::array<uint8_t, 8>> parse_hid8_hex(const std::string& hex);
+std::optional<HashedId8> parse_hid8_hex(const std::string& hex);
 
 } // namespace v2xpki

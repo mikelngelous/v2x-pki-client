@@ -52,11 +52,9 @@ static std::string bytes_to_hex_upper(const uint8_t *data, size_t len) {
     return oss.str();
 }
 
-static std::string hid8_hex(const std::array<uint8_t, 8> &h) {
-    return bytes_to_hex_upper(h.data(), 8);
-}
+static std::string hid8_hex(const HashedId8 &h) { return bytes_to_hex_upper(h.data(), 8); }
 
-static std::array<uint8_t, 8> compute_hid8(const std::vector<uint8_t> &cert_coer) {
+static HashedId8 compute_hid8(const std::vector<uint8_t> &cert_coer) {
     return cert::compute_hid8(cert_coer);
 }
 

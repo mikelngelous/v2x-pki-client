@@ -10,10 +10,10 @@ using namespace v2xpki;
 
 namespace {
 
-std::array<uint8_t, 8> hid(uint8_t tag) { return {tag, 1, 2, 3, 4, 5, 6, 7}; }
+HashedId8 hid(uint8_t tag) { return {tag, 1, 2, 3, 4, 5, 6, 7}; }
 
-CrlContents crl_for(const std::array<uint8_t, 8>& issuer,
-                    std::vector<std::array<uint8_t, 8>> revoked, uint32_t next_update = 0) {
+CrlContents crl_for(const HashedId8& issuer, std::vector<HashedId8> revoked,
+                    uint32_t next_update = 0) {
     CrlContents c;
     c.issuer_hid8 = issuer;
     c.revoked = std::move(revoked);

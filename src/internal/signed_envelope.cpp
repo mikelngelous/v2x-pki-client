@@ -80,7 +80,7 @@ Signature_t *build_asn_signature(const v2xpki::Signature &sig, Curve curve) {
 std::vector<uint8_t> finalize_signed_data(ToBeSignedData_t *tbs,
                                           const std::vector<uint8_t> &private_key,
                                           const std::vector<uint8_t> &signer_cert_bytes,
-                                          const std::array<uint8_t, 8> &signer_hid8, Curve curve) {
+                                          const HashedId8 &signer_hid8, Curve curve) {
 
     Ieee1609Dot2Data_t wrapper{};
     wrapper.protocolVersion = kIeee1609Dot2Version;

@@ -20,7 +20,7 @@ namespace v2xpki {
 // --- Record ---
 struct EcRecord {
     StaticBytes<kP384PublicKeyLen> canonical_public_key; // uncompressed (65B P-256, 97B P-384)
-    std::array<uint8_t, 8> ea_hashed_id_8; // target EA
+    HashedId8 ea_hashed_id_8; // target EA
     std::vector<PsidSspEntry> requested_psids;
     int64_t validity_period_days = 30;
     Curve curve = Curve::NistP256;
@@ -40,7 +40,7 @@ struct EcRequestDescription {
     std::vector<PsidSspEntry> psids;
     uint32_t validity_start; // TAI epoch seconds
     uint16_t validity_duration_hours;
-    std::array<uint8_t, 8> ea_hid8;
+    HashedId8 ea_hid8;
     Curve curve = Curve::NistP256;
 };
 

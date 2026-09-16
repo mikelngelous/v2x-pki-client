@@ -97,7 +97,7 @@ TEST_F(TrustChainTest, AddAndFind) {
     ASSERT_TRUE(found.has_value());
     EXPECT_EQ(found->label, "rca_test");
 
-    std::array<uint8_t, 8> bad_hid8 = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    HashedId8 bad_hid8 = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     auto not_found = tc.find_by_hashed_id_8(bad_hid8);
     EXPECT_FALSE(not_found.has_value());
 }

@@ -14,7 +14,7 @@ namespace v2xpki::signed_msg {
 struct SignedMessage {
     std::vector<uint8_t> payload_coer; // raw EtsiTs102941Data COER
     std::vector<uint8_t> tbs_coer;
-    std::array<uint8_t, 8> signer_hid8{};
+    HashedId8 signer_hid8{};
     std::vector<uint8_t> sig_r;
     std::vector<uint8_t> sig_s;
     Curve sig_curve = Curve::NistP256;

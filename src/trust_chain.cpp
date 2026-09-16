@@ -69,7 +69,7 @@ bool TrustChain::add_cert(const CertInfo& ci) {
     return true;
 }
 
-std::optional<CertInfo> TrustChain::find_by_hashed_id_8(const std::array<uint8_t, 8>& hid8) const {
+std::optional<CertInfo> TrustChain::find_by_hashed_id_8(const HashedId8& hid8) const {
     auto it = certs_.find(hid8);
     if (it == certs_.end()) return std::nullopt;
     return it->second;
@@ -284,7 +284,7 @@ static ToBeSignedCertificate_t* build_tbs_struct(const std::string& name,
 std::optional<CertInfo> build_signed_cert(const std::string& name,
                                           const std::vector<uint8_t>& subject_public_key,
                                           const std::vector<uint8_t>& issuer_private_key,
-                                          const std::array<uint8_t, 8>& issuer_hid8, bool is_ca,
+                                          const HashedId8& issuer_hid8, bool is_ca,
                                           bool is_self_signed,
                                           const std::vector<uint8_t>& issuer_cert_bytes) {
 

@@ -246,7 +246,7 @@ TEST_F(FacadeTest, Hid8CoerVsUper) {
             EXPECT_NE(coer_bytes, uper_bytes);
 
             auto hash_uper = crypto::hash_sha256(uper_bytes);
-            std::array<uint8_t, 8> hid8_uper{};
+            HashedId8 hid8_uper{};
             std::copy_n(hash_uper.end() - 8, 8, hid8_uper.begin());
             EXPECT_NE(hid8_coer, hid8_uper);
 
@@ -282,7 +282,7 @@ TEST_F(FacadeTest, Hid8CoerConsistency) {
             EXPECT_EQ(re_encoded, original_bytes);
 
             auto re_hash = crypto::hash_sha256(re_encoded);
-            std::array<uint8_t, 8> re_hid8{};
+            HashedId8 re_hid8{};
             std::copy_n(re_hash.end() - 8, 8, re_hid8.begin());
             EXPECT_EQ(re_hid8, original_hid8);
 

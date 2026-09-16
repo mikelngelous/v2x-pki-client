@@ -20,8 +20,8 @@ namespace v2xpki {
 // --- Record ---
 struct AtRecord {
     StaticBytes<kP384PublicKeyLen> at_public_key; // uncompressed (65B P-256, 97B P-384)
-    std::array<uint8_t, 8> aa_hashed_id_8; // target AA
-    std::array<uint8_t, 8> ea_hashed_id_8; // EA that issued EC
+    HashedId8 aa_hashed_id_8; // target AA
+    HashedId8 ea_hashed_id_8; // EA that issued EC
     std::vector<PsidSspEntry> requested_psids;
     int64_t validity_period_hours = 24;
     Curve curve = Curve::NistP256;
@@ -36,8 +36,8 @@ struct AtRequestDescription {
     std::vector<PsidSspEntry> psids;
     uint32_t validity_start;
     uint16_t validity_duration_hours;
-    std::array<uint8_t, 8> aa_hid8;
-    std::array<uint8_t, 8> ea_hid8;
+    HashedId8 aa_hid8;
+    HashedId8 ea_hid8;
     StaticBytes<32> hmac_key; // random, InnerAtRequest.hmacKey SIZE(32)
     StaticBytes<16> key_tag; // HMAC-SHA256 tag over shared request, SharedAtRequest.keyTag
     Curve curve = Curve::NistP256;

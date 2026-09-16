@@ -42,13 +42,13 @@ struct IssuePermissionEntry {
 
 struct CertInfo {
     StaticBytes<kMaxCoerMessageLen> cert_bytes; // COER-encoded cert (wire format)
-    std::array<uint8_t, 8> hashed_id_8; // SHA-256(cert_bytes)[-8:]
+    HashedId8 hashed_id_8; // SHA-256(cert_bytes)[-8:]
     StaticBytes<kP384PublicKeyLen> public_key; // verification key uncompressed (65 or 97 bytes)
     StaticBytes<kP256PublicKeyLen>
         encryption_key; // ECIES encryption key uncompressed (always P-256 family); empty if none
     Curve
         enc_curve = Curve::NistP256; // encryption key curve (eciesNistP256 vs eciesBrainpoolP256r1)
-    std::array<uint8_t, 8> issuer_hash_id_8; // issuer HID8 (0 if self-signed)
+    HashedId8 issuer_hash_id_8; // issuer HID8 (0 if self-signed)
     bool is_self_signed = false;
     StaticBytes<kMaxCoerMessageLen> tbs_bytes; // toBeSigned COER (for signature verification)
     StaticBytes<kP384ScalarLen> signature_r; // 32 or 48 bytes
@@ -86,7 +86,7 @@ public:
 
     bool add_cert(const CertInfo& ci);
 
-    std::optional<CertInfo> find_by_hashed_id_8(const std::array<uint8_t, 8>& hid8) const;
+    std::optional<CertInfo> find_by_hashed_id_8(const HashedId8& hid8) const;
 
     // Role-agnostic: an EC → EA → RCA chain validates like an AT → AA → RCA one.
     bool validate_chain(const CertInfo& at_cert, int64_t now_tai = current_tai_seconds()) const;
@@ -105,7 +105,7 @@ public:
     void set_revocation_store(const RevocationStore* store) { revocation_ = store; }
 
 private:
-    std::map<std::array<uint8_t, 8>, CertInfo> certs_;
+    std::map<HashedId8, CertInfo> certs_;
     const RevocationStore* revocation_ = nullptr;
 
     std::vector<CertInfo> get_by_prefix(const std::string& prefix) const;
@@ -125,7 +125,7 @@ std::vector<uint8_t> encode_tbs_uper(const std::string& name,
 std::optional<CertInfo> build_signed_cert(const std::string& name,
                                           const std::vector<uint8_t>& subject_public_key,
                                           const std::vector<uint8_t>& issuer_private_key,
-                                          const std::array<uint8_t, 8>& issuer_hid8, bool is_ca,
+                                          const HashedId8& issuer_hid8, bool is_ca,
                                           bool is_self_signed,
                                           const std::vector<uint8_t>& issuer_cert_bytes = {});
 

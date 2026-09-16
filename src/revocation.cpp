@@ -55,7 +55,7 @@ Result<CrlContents> decode_crl(const std::vector<uint8_t>& coer,
     for (int i = 0; i < crl->entries.list.count; ++i) {
         const auto* e = crl->entries.list.array[i];
         if (!e || !e->buf || e->size != static_cast<int>(kHashedId8Len)) continue;
-        std::array<uint8_t, 8> h{};
+        HashedId8 h{};
         std::copy_n(e->buf, kHashedId8Len, h.begin());
         out.revoked.push_back(h);
     }
@@ -65,13 +65,12 @@ Result<CrlContents> decode_crl(const std::vector<uint8_t>& coer,
 bool RevocationStore::apply(const CrlContents& crl, int64_t now_tai) {
     if (crl.next_update > 0 && now_tai > static_cast<int64_t>(crl.next_update)) return false;
 
-    std::set<std::array<uint8_t, 8>> entries(crl.revoked.begin(), crl.revoked.end());
+    std::set<HashedId8> entries(crl.revoked.begin(), crl.revoked.end());
     revoked_[crl.issuer_hid8] = std::move(entries);
     return true;
 }
 
-bool RevocationStore::is_revoked(const std::array<uint8_t, 8>& issuer_hid8,
-                                 const std::array<uint8_t, 8>& cert_hid8) const {
+bool RevocationStore::is_revoked(const HashedId8& issuer_hid8, const HashedId8& cert_hid8) const {
     auto it = revoked_.find(issuer_hid8);
     if (it == revoked_.end()) return false;
     return it->second.count(cert_hid8) > 0;

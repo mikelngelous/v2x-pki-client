@@ -11,10 +11,9 @@ struct CertificateBase;
 
 namespace v2xpki::cert {
 
-std::array<uint8_t, 8> compute_hid8(const std::vector<uint8_t>& cert_coer);
+HashedId8 compute_hid8(const std::vector<uint8_t>& cert_coer);
 
-std::array<uint8_t, 8> compute_hid8(const struct CertificateBase* cert,
-                                    const std::vector<uint8_t>& cert_coer);
+HashedId8 compute_hid8(const struct CertificateBase* cert, const std::vector<uint8_t>& cert_coer);
 
 // Decode COER cert bytes → CertInfo (public key, encryption key, TBS, sig, etc.)
 CertInfo from_coer(const std::vector<uint8_t>& cert_coer);

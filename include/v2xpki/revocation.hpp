@@ -15,10 +15,10 @@
 namespace v2xpki {
 
 struct CrlContents {
-    std::array<uint8_t, 8> issuer_hid8{}; // taken from the signer of the outer message
+    HashedId8 issuer_hid8{}; // taken from the signer of the outer message
     uint32_t this_update = 0; // Time32, seconds since the TAI epoch
     uint32_t next_update = 0;
-    std::vector<std::array<uint8_t, 8>> revoked;
+    std::vector<HashedId8> revoked;
 };
 
 // The issuer is the signer of the outer envelope, not a field of ToBeSignedCrl.
@@ -35,13 +35,12 @@ public:
     // TODO: make the store union-only (open: whether to prune expired entries).
     bool apply(const CrlContents& crl, int64_t now_tai = current_tai_seconds());
 
-    bool is_revoked(const std::array<uint8_t, 8>& issuer_hid8,
-                    const std::array<uint8_t, 8>& cert_hid8) const;
+    bool is_revoked(const HashedId8& issuer_hid8, const HashedId8& cert_hid8) const;
 
     size_t issuer_count() const { return revoked_.size(); }
 
 private:
-    std::map<std::array<uint8_t, 8>, std::set<std::array<uint8_t, 8>>> revoked_;
+    std::map<HashedId8, std::set<HashedId8>> revoked_;
 };
 
 } // namespace v2xpki

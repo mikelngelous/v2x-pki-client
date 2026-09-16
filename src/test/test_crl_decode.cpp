@@ -22,10 +22,10 @@ using namespace v2xpki;
 
 namespace {
 
-std::array<uint8_t, 8> hid(uint8_t tag) { return {tag, 1, 2, 3, 4, 5, 6, 7}; }
+HashedId8 hid(uint8_t tag) { return {tag, 1, 2, 3, 4, 5, 6, 7}; }
 
 std::vector<uint8_t> encode_crl_payload(uint32_t this_update, uint32_t next_update,
-                                        const std::vector<std::array<uint8_t, 8>> &revoked) {
+                                        const std::vector<HashedId8> &revoked) {
     auto *crl = asn_calloc<ToBeSignedCrl_t>();
     crl->version = 1;
     crl->thisUpdate = this_update;

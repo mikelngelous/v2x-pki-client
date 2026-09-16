@@ -63,7 +63,7 @@ public:
     Result<CertInfo> fetch_cert_by_name(const std::string& name);
 
     // GET /lookup/{hid8} → cert COER
-    Result<CertInfo> fetch_cert_by_hashed_id_8(const std::array<uint8_t, 8>& hid8);
+    Result<CertInfo> fetch_cert_by_hashed_id_8(const HashedId8& hid8);
 
     // --- CCMS trust discovery (TS 102 941 Annex D + CPOC v3.2) ---
 
@@ -72,7 +72,7 @@ public:
     Result<TrustTopology> discover_trust();
 
     // Entries are HashedId8 of CA certificates, not certificates.
-    Result<CrlContents> fetch_crl(const std::array<uint8_t, 8>& rca_hid8);
+    Result<CrlContents> fetch_crl(const HashedId8& rca_hid8);
 
     // --- Accessors ---
     const TrustChain& trust_chain() const;

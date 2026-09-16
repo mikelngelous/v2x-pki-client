@@ -141,7 +141,7 @@ void parse_ctl_entries(const CtlFormat_t *ctl, TrustTopology &topo, bool is_ectl
                 for (int j = 0; j < dc->cert.list.count; ++j) {
                     auto *hid8_os = dc->cert.list.array[j];
                     if (hid8_os && hid8_os->buf && hid8_os->size == kHashedId8Len) {
-                        std::array<uint8_t, 8> h{};
+                        HashedId8 h{};
                         std::copy_n(hid8_os->buf, kHashedId8Len, h.begin());
                         info.serves.push_back(h);
                     }
@@ -238,7 +238,7 @@ Result<TrustTopology> decode_rca_ctl(const std::vector<uint8_t> &coer,
     return decode_ctl_common(coer, rca_pubkey, rca_cert_coer, false);
 }
 
-std::string hid8_hex_upper(const std::array<uint8_t, 8> &hid8) {
+std::string hid8_hex_upper(const HashedId8 &hid8) {
     std::ostringstream oss;
     for (auto b : hid8)
         oss << std::hex << std::setfill('0') << std::setw(2) << std::uppercase
@@ -246,9 +246,9 @@ std::string hid8_hex_upper(const std::array<uint8_t, 8> &hid8) {
     return oss.str();
 }
 
-std::optional<std::array<uint8_t, 8>> parse_hid8_hex(const std::string &hex) {
+std::optional<HashedId8> parse_hid8_hex(const std::string &hex) {
     if (hex.size() < 16) return std::nullopt;
-    std::array<uint8_t, 8> out{};
+    HashedId8 out{};
     for (int i = 0; i < 8; ++i) {
         auto byte_str = hex.substr(static_cast<size_t>(i) * 2, 2);
         try {

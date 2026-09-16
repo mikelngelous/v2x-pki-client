@@ -19,9 +19,9 @@ using namespace v2xpki;
 
 namespace {
 
-std::array<uint8_t, 8> hid8_of(const std::vector<uint8_t>& cert_bytes) {
+HashedId8 hid8_of(const std::vector<uint8_t>& cert_bytes) {
     auto hash = crypto::hash_sha256(cert_bytes);
-    std::array<uint8_t, 8> hid8{};
+    HashedId8 hid8{};
     std::copy_n(hash.end() - kHashedId8Len, kHashedId8Len, hid8.begin());
     return hid8;
 }
@@ -201,11 +201,9 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int
     return ec;
 }
 
-std::optional<std::array<uint8_t, 8>> rotate_at(HttpClient& http, const TrustAnchors& ta,
-                                                const EnrolledEc& ec,
-                                                const std::vector<int64_t>& psids,
-                                                int64_t validity_hours,
-                                                const std::string& output_dir, WireDump& dump) {
+std::optional<HashedId8> rotate_at(HttpClient& http, const TrustAnchors& ta, const EnrolledEc& ec,
+                                   const std::vector<int64_t>& psids, int64_t validity_hours,
+                                   const std::string& output_dir, WireDump& dump) {
     auto at_kp = crypto::generate_keypair(ec.cert.curve);
     if (!at_kp) {
         fprintf(stderr, "[pki-provisioner] ERROR: AT keygen failed\n");

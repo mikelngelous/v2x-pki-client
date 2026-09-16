@@ -16,6 +16,6 @@ bool atomic_write(const std::string &path, const std::vector<uint8_t> &data);
 bool atomic_write_key_pem(const std::string &path, const std::vector<uint8_t> &private_key,
                           v2xpki::Curve curve);
 
-std::string hex8(const std::array<uint8_t, 8> &a);
+std::string hex8(const v2xpki::HashedId8 &a);
 
 } // namespace provisioning

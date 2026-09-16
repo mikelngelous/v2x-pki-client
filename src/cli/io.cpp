@@ -29,12 +29,10 @@ std::string bytes_to_hex(const uint8_t *data, size_t len) {
     return oss.str();
 }
 
-std::string hid8_hex(const std::array<uint8_t, 8> &h) {
-    return bytes_to_hex(h.data(), kHashedId8Len);
-}
+std::string hid8_hex(const HashedId8 &h) { return bytes_to_hex(h.data(), kHashedId8Len); }
 
-std::array<uint8_t, 8> hex_to_hid8(const std::string &hex) {
-    std::array<uint8_t, 8> out{};
+HashedId8 hex_to_hid8(const std::string &hex) {
+    HashedId8 out{};
     if (hex.size() < 16) return out;
     for (int i = 0; i < 8; ++i) {
         auto byte_str = hex.substr(static_cast<size_t>(i) * 2, 2);
@@ -63,7 +61,7 @@ bool write_file(const std::string &path, const std::vector<uint8_t> &data) {
     return ofs.good();
 }
 
-std::array<uint8_t, 8> compute_hid8(const std::vector<uint8_t> &cert_coer) {
+HashedId8 compute_hid8(const std::vector<uint8_t> &cert_coer) {
     return cert::compute_hid8(cert_coer);
 }
 

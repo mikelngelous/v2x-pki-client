@@ -20,7 +20,7 @@ std::vector<uint8_t> fixture(const std::string& name) {
     return {std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>()};
 }
 
-std::string hex8(const std::array<uint8_t, 8>& h) {
+std::string hex8(const HashedId8& h) {
     std::ostringstream o;
     for (auto b : h)
         o << std::hex << std::setfill('0') << std::setw(2) << std::uppercase << static_cast<int>(b);

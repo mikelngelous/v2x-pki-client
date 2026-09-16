@@ -53,8 +53,8 @@ TEST(DcUrlTest, EmptyUrl) {
 TEST(DcUrlTest, MultiRcaLookup) {
     DcInfo dc;
     dc.url = "https://0.fr-dc.l0.c-its-pki.eu/";
-    std::array<uint8_t, 8> rca1 = {0xB7, 0x35, 0xAC, 0x70, 0xF6, 0xA8, 0x2B, 0x2D};
-    std::array<uint8_t, 8> rca2 = {0xA1, 0x33, 0x3B, 0x3F, 0x84, 0x89, 0xF6, 0x88};
+    HashedId8 rca1 = {0xB7, 0x35, 0xAC, 0x70, 0xF6, 0xA8, 0x2B, 0x2D};
+    HashedId8 rca2 = {0xA1, 0x33, 0x3B, 0x3F, 0x84, 0x89, 0xF6, 0x88};
     dc.serves.push_back(rca1);
     dc.serves.push_back(rca2);
 
@@ -84,7 +84,7 @@ TEST(DcUrlTest, MultiRcaTopologyLookup) {
     dc2.serves.push_back({0xD8, 0x75, 0x15, 0x1D, 0xE8, 0xA4, 0x1E, 0xBD});
     topo.dcs.push_back(dc2);
 
-    auto find_dc = [&](const std::array<uint8_t, 8>& rca_hid8) -> std::string {
+    auto find_dc = [&](const HashedId8& rca_hid8) -> std::string {
         for (auto& dc : topo.dcs) {
             for (auto& served : dc.serves) {
                 if (served == rca_hid8) return dc.url;
