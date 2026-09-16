@@ -60,20 +60,22 @@ std::optional<TrustAnchors> discover(const std::string& base_url, const std::str
                 topo->ctl_signature_verified ? "ok" : "FAIL");
         return std::nullopt;
     }
-    if (topo->eas.empty() || topo->aas.empty() || topo->rcas.empty()) {
-        fprintf(stderr, "[pki-provisioner] FATAL: incomplete topology (EA %zu, AA %zu, RCA %zu)\n",
+    auto auth = select_authorities(*topo);
+    if (!auth) {
+        fprintf(stderr,
+                "[pki-provisioner] FATAL: no EA/AA pair under a listed RCA (EA %zu, AA %zu, RCA "
+                "%zu)\n",
                 topo->eas.size(), topo->aas.size(), topo->rcas.size());
         return std::nullopt;
     }
 
     TrustAnchors ta;
-    ta.ea = topo->eas[0].cert;
-    ta.aa = topo->aas[0].cert;
-    ta.rca = topo->rcas[0];
-    ta.ec_url = topo->eas[0].its_access_point.empty() ? (base_url + "/ec-request")
-                                                      : topo->eas[0].its_access_point;
-    ta.at_url = topo->aas[0].access_point.empty() ? (base_url + "/at-request")
-                                                  : topo->aas[0].access_point;
+    ta.ea = auth->ea.cert;
+    ta.aa = auth->aa.cert;
+    ta.rca = auth->rca;
+    ta.ec_url = auth->ea.its_access_point.empty() ? (base_url + "/ec-request")
+                                                  : auth->ea.its_access_point;
+    ta.at_url = auth->aa.access_point.empty() ? (base_url + "/at-request") : auth->aa.access_point;
 
     if (ta.ea.encryption_key.empty() || ta.aa.encryption_key.empty()) {
         fprintf(stderr, "[pki-provisioner] FATAL: EA/AA cert has no encryption key\n");

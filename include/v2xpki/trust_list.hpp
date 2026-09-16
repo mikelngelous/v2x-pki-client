@@ -41,6 +41,18 @@ struct TrustTopology {
     bool ctl_expired = false;
 };
 
+struct Authorities {
+    CertInfo rca;
+    EaInfo ea;
+    AaInfo aa;
+};
+
+// TS 102 941 §6.3.6: the chain is built "only based on declared issuer component".
+std::optional<Authorities> select_authorities(const TrustTopology& topo);
+
+const EaInfo* find_ea(const TrustTopology& topo, const HashedId8& hid8);
+const AaInfo* find_aa(const TrustTopology& topo, const HashedId8& hid8);
+
 // Verifies the TLM signature when tlm_pubkey/tlm_cert_coer are given.
 Result<TrustTopology> decode_ectl(const std::vector<uint8_t>& coer,
                                   const std::vector<uint8_t>& tlm_pubkey = {},

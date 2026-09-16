@@ -67,8 +67,7 @@ public:
 
     // --- CCMS trust discovery (TS 102 941 Annex D + CPOC v3.2) ---
 
-    // Bootstrap trust: TLM -> ECTL -> CTL -> EA/AA URLs.
-    // Updates internal ea_url/aa_url from discovered entries.
+    // TLM -> ECTL -> CTL -> EA/AA. Requests then use the access point of the EA/AA they name.
     Result<TrustTopology> discover_trust();
 
     // Entries are HashedId8 of CA certificates, not certificates.

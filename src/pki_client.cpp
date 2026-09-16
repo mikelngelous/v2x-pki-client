@@ -70,7 +70,7 @@ struct PkiClient::Impl {
     TrustChain trust;
     PlaintextFileKeyStore keystore;
     RevocationStore revocation;
-    std::optional<TrustTopology> topology;
+    TrustTopology topology;
     std::optional<EnrolmentResponseCode> last_ec_code;
     std::optional<AuthorizationResponseCode> last_at_code;
 
@@ -117,7 +117,10 @@ Result<CertInfo> PkiClient::request_enrolment_credential(const KeyHandle& canoni
     auto req_result = encode_ec_request(desc, *ea_opt, kp->private_key.to_vector());
     if (!req_result) return req_result.error();
 
-    auto resp = impl_->http.post(impl_->config.ea_url, req_result->encoded.to_vector());
+    const auto* ea = find_ea(impl_->topology, rec.ea_hashed_id_8);
+    const std::string& url = ea && !ea->its_access_point.empty() ? ea->its_access_point
+                                                                 : impl_->config.ea_url;
+    auto resp = impl_->http.post(url, req_result->encoded.to_vector());
     if (!resp) return resp.error();
     if (resp->status_code != 200) return Error::HttpStatus;
 
@@ -169,7 +172,10 @@ Result<CertInfo> PkiClient::request_authorization_ticket(const KeyHandle& ec_han
                                         at_kp->private_key.to_vector());
     if (!req_result) return req_result.error();
 
-    auto resp = impl_->http.post(impl_->config.aa_url, req_result->encoded.to_vector());
+    const auto* aa = find_aa(impl_->topology, rec.aa_hashed_id_8);
+    const std::string& url = aa && !aa->access_point.empty() ? aa->access_point
+                                                             : impl_->config.aa_url;
+    auto resp = impl_->http.post(url, req_result->encoded.to_vector());
     if (!resp) return resp.error();
     if (resp->status_code != 200) return Error::HttpStatus;
 
@@ -353,21 +359,13 @@ Result<TrustTopology> PkiClient::discover_trust() {
         return Error::SignatureInvalid;
     }
 
-    if (!result.eas.empty()) {
-        auto& ea = result.eas[0];
-        if (!ea.its_access_point.empty()) impl_->config.ea_url = ea.its_access_point;
-    }
-    if (!result.aas.empty()) impl_->config.aa_url = result.aas[0].access_point;
-
     impl_->topology = result;
     return result;
 }
 
 Result<CrlContents> PkiClient::fetch_crl(const HashedId8& rca_hid8) {
     auto hex = hid8_hex_upper(rca_hid8);
-    auto dc_url = impl_->topology
-                      ? find_dc_url(impl_->topology->dcs, rca_hid8, impl_->config.tlm_url)
-                      : impl_->config.tlm_url;
+    auto dc_url = find_dc_url(impl_->topology.dcs, rca_hid8, impl_->config.tlm_url);
 
     auto resp = impl_->http.get(dc_url + "/getcrl/" + hex);
     if (!resp) return resp.error();

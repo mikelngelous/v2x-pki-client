@@ -238,6 +238,45 @@ Result<TrustTopology> decode_rca_ctl(const std::vector<uint8_t> &coer,
     return decode_ctl_common(coer, rca_pubkey, rca_cert_coer, false);
 }
 
+namespace {
+
+const CertInfo *find_rca(const TrustTopology &topo, const HashedId8 &hid8) {
+    for (const auto &rca : topo.rcas)
+        if (rca.hashed_id_8 == hid8) return &rca;
+    return nullptr;
+}
+
+const AaInfo *find_aa_issued_by(const TrustTopology &topo, const HashedId8 &issuer) {
+    for (const auto &aa : topo.aas)
+        if (aa.cert.issuer_hash_id_8 == issuer) return &aa;
+    return nullptr;
+}
+
+} // namespace
+
+std::optional<Authorities> select_authorities(const TrustTopology &topo) {
+    for (const auto &ea : topo.eas) {
+        const auto *rca = find_rca(topo, ea.cert.issuer_hash_id_8);
+        if (!rca) continue;
+        const auto *aa = find_aa_issued_by(topo, ea.cert.issuer_hash_id_8);
+        if (!aa) continue;
+        return Authorities{*rca, ea, *aa};
+    }
+    return std::nullopt;
+}
+
+const EaInfo *find_ea(const TrustTopology &topo, const HashedId8 &hid8) {
+    for (const auto &ea : topo.eas)
+        if (ea.cert.hashed_id_8 == hid8) return &ea;
+    return nullptr;
+}
+
+const AaInfo *find_aa(const TrustTopology &topo, const HashedId8 &hid8) {
+    for (const auto &aa : topo.aas)
+        if (aa.cert.hashed_id_8 == hid8) return &aa;
+    return nullptr;
+}
+
 std::string hid8_hex_upper(const HashedId8 &hid8) {
     std::ostringstream oss;
     for (auto b : hid8)
