@@ -123,3 +123,13 @@ TEST(Permissions, PsidSspEntryAcceptsABarePsid) {
     EXPECT_EQ(psids[0].psid, 36);
     EXPECT_TRUE(psids[0].ssp.empty());
 }
+
+// Fuzzer-found: the OER open-type cleanup dereferenced a NULL specifics, so a
+// malformed certificate crashed the decoder before any signature check.
+TEST(Permissions, MalformedOpenTypeDoesNotCrashTheDecoder) {
+    auto coer = fixture("malformed-open-type.coer");
+    ASSERT_EQ(coer.size(), 331u);
+    auto c = cert::from_coer(coer);
+    EXPECT_TRUE(c.app_permissions.empty());
+    EXPECT_FALSE(has_permission(c, kPsidScr));
+}
