@@ -3,10 +3,10 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "v2xpki/at_request.hpp"
@@ -20,6 +20,8 @@
 
 namespace v2xpki {
 
+using LogFn = void (*)(void* ctx, std::string_view msg);
+
 struct PkiClientConfig {
     std::string ea_url;
     std::string aa_url;
@@ -31,7 +33,8 @@ struct PkiClientConfig {
     std::string tlm_hid8; // pinned TLM HashedId8 (uppercase hex)
     std::chrono::seconds timeout{30};
     bool verify_tls = true;
-    std::function<void(const std::string&)> log; // discovery/rejection diagnostics; empty = silent
+    LogFn log = nullptr; // discovery/rejection diagnostics
+    void* log_ctx = nullptr;
 };
 
 class PkiClient {

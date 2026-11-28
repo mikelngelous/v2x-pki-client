@@ -6,10 +6,12 @@
 #include "v2xpki/sizes.hpp"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <chrono>
 #include <iomanip>
-#include <iostream>
 #include <sstream>
+#include <string_view>
 
 extern "C" {
 #include "CertificateBase.h"
@@ -46,11 +48,32 @@ std::string find_dc_url(const std::vector<DcInfo>& dcs, const HashedId8& hid8,
     return fallback_url;
 }
 
+class LogLine {
+public:
+    void append(std::string_view s) {
+        auto n = std::min(s.size(), buf_.size() - len_);
+        std::copy_n(s.data(), n, buf_.data() + len_);
+        len_ += n;
+    }
+    void append(const char* s) { append(std::string_view(s)); }
+    void append(const std::string& s) { append(std::string_view(s)); }
+    void append(long long v) {
+        std::array<char, 24> digits{};
+        auto r = std::to_chars(digits.data(), digits.data() + digits.size(), v);
+        append(std::string_view(digits.data(), static_cast<size_t>(r.ptr - digits.data())));
+    }
+    std::string_view view() const { return {buf_.data(), len_}; }
+
+private:
+    std::array<char, 256> buf_{};
+    size_t len_ = 0;
+};
+
 template <typename... Args> void log(const PkiClientConfig& cfg, Args&&... args) {
     if (!cfg.log) return;
-    std::ostringstream oss;
-    (oss << ... << args);
-    cfg.log(oss.str());
+    LogLine line;
+    (line.append(std::forward<Args>(args)), ...);
+    cfg.log(cfg.log_ctx, line.view());
 }
 
 }

@@ -105,6 +105,29 @@ TEST_F(FacadeTest, FetchTrustAnchorFail) {
     EXPECT_EQ(result.error(), Error::Network);
 }
 
+static void capture_log(void *ctx, std::string_view m) {
+    static_cast<std::string *>(ctx)->append(m);
+}
+
+TEST_F(FacadeTest, LogReceivesDiscoveryDiagnosticsThroughContext) {
+    PkiClientConfig cfg;
+    cfg.tlm_url = "http://localhost:1";
+    cfg.tlm_hid8 = "0A065E9D1B8D241A";
+    cfg.trust_dir = trust_dir_;
+    cfg.keystore_dir = keys_dir_;
+    cfg.timeout = std::chrono::seconds{2};
+    cfg.verify_tls = false;
+    std::string captured;
+    cfg.log = capture_log;
+    cfg.log_ctx = &captured;
+
+    PkiClient client(cfg);
+    EXPECT_FALSE(client.discover_trust().has_value());
+    EXPECT_NE(captured.find("[discover] GET http://localhost:1/gettlmcertificate/0A065E9D1B8D241A"),
+              std::string::npos);
+    EXPECT_NE(captured.find(to_string(Error::Network)), std::string::npos);
+}
+
 TEST_F(FacadeTest, FetchByHid8Fail) {
     PkiClientConfig cfg;
     cfg.tlm_url = "http://localhost:1";

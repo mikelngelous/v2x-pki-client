@@ -272,6 +272,8 @@ int cmd_fetch_ectl(const Args &a) {
     return 0;
 }
 
+static void log_to_stderr(void *, std::string_view m) { std::cerr << m; }
+
 int cmd_discover(const Args &a) {
     if (a.pki_url.empty()) {
         std::cerr << "error: --pki-url required\n";
@@ -288,7 +290,7 @@ int cmd_discover(const Args &a) {
     cfg.keystore_dir = ks_dir;
     cfg.timeout = 15s;
     cfg.verify_tls = true;
-    cfg.log = [](const std::string &m) { std::cerr << m; };
+    cfg.log = log_to_stderr;
 
     PkiClient client(cfg);
     auto topo = client.discover_trust();
