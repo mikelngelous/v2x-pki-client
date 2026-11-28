@@ -337,9 +337,11 @@ int cmd_discover(const Args &a) {
             std::cout << "TLM:\n"
                       << "  HID8:    " << hid8_hex_upper(topo->tlm->hashed_id_8) << "\n"
                       << "  Self:    " << (topo->tlm->is_self_signed ? "yes" : "no") << "\n"
+                      << "  Curve:   " << to_string(topo->tlm->curve) << "\n"
                       << "  PubKey:  "
-                      << (topo->tlm->public_key.size() == kP256PublicKeyLen ? "ok (65B)"
-                                                                            : "missing")
+                      << (topo->tlm->public_key.empty()
+                              ? "missing"
+                              : std::to_string(topo->tlm->public_key.size()) + "B")
                       << "\n\n";
         }
 
