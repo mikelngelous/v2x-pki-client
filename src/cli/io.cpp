@@ -31,20 +31,6 @@ std::string bytes_to_hex(const uint8_t *data, size_t len) {
 
 std::string hid8_hex(const HashedId8 &h) { return bytes_to_hex(h.data(), kHashedId8Len); }
 
-HashedId8 hex_to_hid8(const std::string &hex) {
-    HashedId8 out{};
-    if (hex.size() < 16) return out;
-    for (int i = 0; i < 8; ++i) {
-        auto byte_str = hex.substr(static_cast<size_t>(i) * 2, 2);
-        try {
-            out[static_cast<size_t>(i)] = static_cast<uint8_t>(std::stoul(byte_str, nullptr, 16));
-        } catch (...) {
-            return {};
-        }
-    }
-    return out;
-}
-
 std::string body_to_string(const std::vector<uint8_t> &body) { return {body.begin(), body.end()}; }
 
 std::vector<uint8_t> read_file(const std::string &path) {

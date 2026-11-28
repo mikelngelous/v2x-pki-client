@@ -12,6 +12,7 @@
 #include "v2xpki/crypto_ec.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cstring>
 #include <ctime>
 #include <iomanip>
@@ -286,15 +287,12 @@ std::string hid8_hex_upper(const HashedId8 &hid8) {
 }
 
 std::optional<HashedId8> parse_hid8_hex(const std::string &hex) {
-    if (hex.size() < 16) return std::nullopt;
+    if (hex.size() < 2 * kHashedId8Len) return std::nullopt;
     HashedId8 out{};
-    for (int i = 0; i < 8; ++i) {
-        auto byte_str = hex.substr(static_cast<size_t>(i) * 2, 2);
-        try {
-            out[static_cast<size_t>(i)] = static_cast<uint8_t>(std::stoul(byte_str, nullptr, 16));
-        } catch (...) {
-            return std::nullopt;
-        }
+    for (size_t i = 0; i < kHashedId8Len; ++i) {
+        const char *first = hex.data() + 2 * i;
+        auto r = std::from_chars(first, first + 2, out[i], 16);
+        if (r.ec != std::errc{} || r.ptr != first + 2) return std::nullopt;
     }
     return out;
 }
