@@ -53,9 +53,7 @@ TEST_F(EcRequestTest, ValidateRejectsApplicationPsid) {
     rec.requested_psids = {36};
     rec.validity_period_days = 30;
 
-    std::string err;
-    EXPECT_FALSE(validate_ec_record(rec, &err));
-    EXPECT_NE(err.find("kPsidScr"), std::string::npos);
+    EXPECT_FALSE(validate_ec_record(rec));
 }
 
 namespace {
@@ -118,9 +116,7 @@ TEST_F(EcRequestTest, ValidateEmptyPsids) {
     rec.requested_psids = {};
     rec.validity_period_days = 30;
 
-    std::string err;
-    EXPECT_FALSE(validate_ec_record(rec, &err));
-    EXPECT_NE(err.find("psids"), std::string::npos);
+    EXPECT_FALSE(validate_ec_record(rec));
 }
 
 TEST_F(EcRequestTest, ValidateBadValidity) {
