@@ -73,6 +73,37 @@ TEST_F(KeyStoreTest, SignViaKeystore) {
     EXPECT_TRUE(ecdsa_verify(kp->public_key.to_vector(), msg, *sig));
 }
 
+TEST_F(KeyStoreTest, BrainpoolKeysRoundTripAndSign) {
+    PlaintextFileKeyStore ks(dir_);
+    std::vector<uint8_t> msg = {0xCA, 0xFE, 0xBA, 0xBE};
+    for (auto curve : {Curve::BrainpoolP256r1, Curve::BrainpoolP384r1}) {
+        auto kp = generate_keypair(curve);
+        ASSERT_TRUE(kp.has_value()) << to_string(curve);
+        auto h = *KeyHandle::from(std::string("bp_") + to_string(curve));
+        ASSERT_TRUE(ks.store_keypair(h, *kp)) << to_string(curve);
+
+        auto loaded = ks.load_keypair(h);
+        ASSERT_TRUE(loaded.has_value()) << to_string(curve);
+        EXPECT_EQ(loaded->public_key, kp->public_key);
+        EXPECT_EQ(loaded->private_key, kp->private_key);
+
+        auto sig = ks.sign(h, msg);
+        ASSERT_TRUE(sig.has_value()) << to_string(curve);
+        EXPECT_TRUE(ecdsa_verify_digest(kp->public_key.to_vector(), hash_for_curve(msg, curve),
+                                        *sig, curve))
+            << to_string(curve);
+    }
+}
+
+TEST_F(KeyStoreTest, RejectsPublicKeyThatDoesNotMatchThePrivateKey) {
+    PlaintextFileKeyStore ks(dir_);
+    auto kp = generate_keypair();
+    auto other = generate_keypair();
+    ASSERT_TRUE(kp.has_value() && other.has_value());
+    KeyPair mixed{other->public_key, kp->private_key};
+    EXPECT_FALSE(ks.store_keypair(*KeyHandle::from("mixed"), mixed));
+}
+
 TEST_F(KeyStoreTest, EcdhViaKeystore) {
     PlaintextFileKeyStore ks(dir_);
     auto alice = generate_keypair();

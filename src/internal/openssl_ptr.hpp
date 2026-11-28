@@ -5,6 +5,8 @@
 #include <openssl/bn.h>
 #include <openssl/ec.h>
 #include <openssl/evp.h>
+#include <openssl/param_build.h>
+#include <openssl/params.h>
 
 #include <memory>
 
@@ -34,6 +36,12 @@ struct EcPointDeleter {
 struct EvpCipherCtxDeleter {
     void operator()(EVP_CIPHER_CTX *p) const { EVP_CIPHER_CTX_free(p); }
 };
+struct OsslParamBldDeleter {
+    void operator()(OSSL_PARAM_BLD *p) const { OSSL_PARAM_BLD_free(p); }
+};
+struct OsslParamDeleter {
+    void operator()(OSSL_PARAM *p) const { OSSL_PARAM_free(p); }
+};
 
 using EvpPkeyPtr = std::unique_ptr<EVP_PKEY, EvpPkeyDeleter>;
 using EvpPkeyCtxPtr = std::unique_ptr<EVP_PKEY_CTX, EvpPkeyCtxDeleter>;
@@ -43,5 +51,7 @@ using BnCtxPtr = std::unique_ptr<BN_CTX, BnCtxDeleter>;
 using EcGroupPtr = std::unique_ptr<EC_GROUP, EcGroupDeleter>;
 using EcPointPtr = std::unique_ptr<EC_POINT, EcPointDeleter>;
 using EvpCipherCtxPtr = std::unique_ptr<EVP_CIPHER_CTX, EvpCipherCtxDeleter>;
+using OsslParamBldPtr = std::unique_ptr<OSSL_PARAM_BLD, OsslParamBldDeleter>;
+using OsslParamPtr = std::unique_ptr<OSSL_PARAM, OsslParamDeleter>;
 
 } // namespace v2xpki::ssl

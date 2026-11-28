@@ -16,113 +16,13 @@
 #include "v2xpki/sizes.hpp"
 #include "v2xpki/static_bytes.hpp"
 #include "internal/openssl_ptr.hpp"
+#include "internal/evp_key.hpp"
 
 namespace v2xpki::crypto {
 
 namespace {
 
 using namespace v2xpki::ssl;
-
-EvpPkeyPtr evp_pkey_from_private(const std::vector<uint8_t>& priv, Curve curve) {
-    auto slen = scalar_len(curve);
-    auto plen = pubkey_len(curve);
-    if (priv.size() != slen) return nullptr;
-
-    int nid = curve_nid(curve);
-    EcGroupPtr group(EC_GROUP_new_by_curve_name(nid));
-    if (!group) return nullptr;
-
-    BnPtr bn_priv(BN_bin2bn(priv.data(), static_cast<int>(priv.size()), nullptr));
-    if (!bn_priv) return nullptr;
-
-    BnCtxPtr bn_ctx(BN_CTX_new());
-    EcPointPtr pub_point(EC_POINT_new(group.get()));
-    if (!EC_POINT_mul(group.get(), pub_point.get(), bn_priv.get(), nullptr, nullptr, bn_ctx.get()))
-        return nullptr;
-
-    std::vector<uint8_t> pub_buf(plen);
-    if (EC_POINT_point2oct(group.get(), pub_point.get(), POINT_CONVERSION_UNCOMPRESSED,
-                           pub_buf.data(), pub_buf.size(), bn_ctx.get()) != plen)
-        return nullptr;
-
-    OSSL_PARAM_BLD* bld = OSSL_PARAM_BLD_new();
-    if (!bld) return nullptr;
-
-    OSSL_PARAM_BLD_push_utf8_string(bld, OSSL_PKEY_PARAM_GROUP_NAME,
-                                    const_cast<char*>(curve_group_name(curve)), 0);
-    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_PRIV_KEY, bn_priv.get());
-    OSSL_PARAM_BLD_push_octet_string(bld, OSSL_PKEY_PARAM_PUB_KEY, pub_buf.data(), pub_buf.size());
-
-    OSSL_PARAM* params = OSSL_PARAM_BLD_to_param(bld);
-    OSSL_PARAM_BLD_free(bld);
-    if (!params) return nullptr;
-
-    EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_from_name(nullptr, "EC", nullptr);
-    EVP_PKEY* pkey = nullptr;
-    int ok = EVP_PKEY_fromdata_init(ctx) > 0 &&
-             EVP_PKEY_fromdata(ctx, &pkey, EVP_PKEY_KEYPAIR, params) > 0;
-    OSSL_PARAM_free(params);
-    EVP_PKEY_CTX_free(ctx);
-
-    if (!ok) {
-        EVP_PKEY_free(pkey);
-        return nullptr;
-    }
-    return EvpPkeyPtr(pkey);
-}
-
-EvpPkeyPtr evp_pkey_from_public(const std::vector<uint8_t>& pub, Curve curve) {
-    auto plen = pubkey_len(curve);
-    auto clen = compressed_len(curve);
-
-    bool uncompressed = (pub.size() == plen && pub[0] == 0x04);
-    bool compressed = (pub.size() == clen && (pub[0] == 0x02 || pub[0] == 0x03));
-    if (!uncompressed && !compressed) return nullptr;
-
-    int nid = curve_nid(curve);
-    std::vector<uint8_t> uncompressed_pub;
-    if (compressed) {
-        EcGroupPtr group(EC_GROUP_new_by_curve_name(nid));
-        if (!group) return nullptr;
-        BnCtxPtr bn_ctx(BN_CTX_new());
-        if (!bn_ctx) return nullptr;
-        EcPointPtr point(EC_POINT_new(group.get()));
-        if (!point) return nullptr;
-        if (!EC_POINT_oct2point(group.get(), point.get(), pub.data(), pub.size(), bn_ctx.get()))
-            return nullptr;
-        uncompressed_pub.resize(plen);
-        if (EC_POINT_point2oct(group.get(), point.get(), POINT_CONVERSION_UNCOMPRESSED,
-                               uncompressed_pub.data(), plen, bn_ctx.get()) != plen)
-            return nullptr;
-    } else {
-        uncompressed_pub = pub;
-    }
-
-    OSSL_PARAM_BLD* bld = OSSL_PARAM_BLD_new();
-    if (!bld) return nullptr;
-
-    OSSL_PARAM_BLD_push_utf8_string(bld, OSSL_PKEY_PARAM_GROUP_NAME,
-                                    const_cast<char*>(curve_group_name(curve)), 0);
-    OSSL_PARAM_BLD_push_octet_string(bld, OSSL_PKEY_PARAM_PUB_KEY, uncompressed_pub.data(),
-                                     uncompressed_pub.size());
-
-    OSSL_PARAM* params = OSSL_PARAM_BLD_to_param(bld);
-    OSSL_PARAM_BLD_free(bld);
-    if (!params) return nullptr;
-
-    EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_from_name(nullptr, "EC", nullptr);
-    EVP_PKEY* pkey = nullptr;
-    int ok = EVP_PKEY_fromdata_init(ctx) > 0 &&
-             EVP_PKEY_fromdata(ctx, &pkey, EVP_PKEY_PUBLIC_KEY, params) > 0;
-    OSSL_PARAM_free(params);
-    EVP_PKEY_CTX_free(ctx);
-
-    if (!ok) {
-        EVP_PKEY_free(pkey);
-        return nullptr;
-    }
-    return EvpPkeyPtr(pkey);
-}
 
 bool extract_rs_from_der(const uint8_t* der, size_t der_len, Signature& sig_out, std::size_t slen) {
     const uint8_t* p = der;
@@ -247,7 +147,7 @@ std::optional<KeyPair> generate_keypair(Curve curve) {
 std::optional<Signature> ecdsa_sign(const std::vector<uint8_t>& private_key,
                                     const std::vector<uint8_t>& message) {
 
-    auto pkey = evp_pkey_from_private(private_key, Curve::NistP256);
+    auto pkey = evp_pkey_from_private(private_key.data(), private_key.size(), Curve::NistP256);
     if (!pkey) return std::nullopt;
 
     EvpMdCtxPtr md_ctx(EVP_MD_CTX_new());
@@ -285,7 +185,7 @@ std::optional<Signature> ecdsa_sign_digest(const std::vector<uint8_t>& private_k
     auto hlen = hash_len(curve);
     if (digest.size() != hlen) return std::nullopt;
 
-    auto pkey = evp_pkey_from_private(private_key, curve);
+    auto pkey = evp_pkey_from_private(private_key.data(), private_key.size(), curve);
     if (!pkey) return std::nullopt;
 
     EvpPkeyCtxPtr ctx(EVP_PKEY_CTX_new(pkey.get(), nullptr));
@@ -311,7 +211,7 @@ std::optional<Signature> ecdsa_sign_digest(const std::vector<uint8_t>& private_k
 bool ecdsa_verify(const std::vector<uint8_t>& public_key, const std::vector<uint8_t>& message,
                   const Signature& sig) {
 
-    auto pkey = evp_pkey_from_public(public_key, Curve::NistP256);
+    auto pkey = evp_pkey_from_public(public_key.data(), public_key.size(), Curve::NistP256);
     if (!pkey) return false;
 
     auto der_sig = build_der_from_rs(sig.r.data(), sig.r.size(), sig.s.data(), sig.s.size());
@@ -337,7 +237,7 @@ bool ecdsa_verify_digest(const std::vector<uint8_t>& public_key, const std::vect
 
     if (digest.size() != hash_len(curve)) return false;
 
-    auto pkey = evp_pkey_from_public(public_key, curve);
+    auto pkey = evp_pkey_from_public(public_key.data(), public_key.size(), curve);
     if (!pkey) return false;
 
     auto der_sig = build_der_from_rs(sig.r.data(), sig.r.size(), sig.s.data(), sig.s.size());
@@ -362,8 +262,8 @@ std::optional<std::vector<uint8_t>> ecdh_derive(const std::vector<uint8_t>& priv
                                                 const std::vector<uint8_t>& peer_public_key,
                                                 Curve curve) {
 
-    auto priv_pkey = evp_pkey_from_private(private_key, curve);
-    auto pub_pkey = evp_pkey_from_public(peer_public_key, curve);
+    auto priv_pkey = evp_pkey_from_private(private_key.data(), private_key.size(), curve);
+    auto pub_pkey = evp_pkey_from_public(peer_public_key.data(), peer_public_key.size(), curve);
     if (!priv_pkey || !pub_pkey) return std::nullopt;
 
     EvpPkeyCtxPtr ctx(EVP_PKEY_CTX_new(priv_pkey.get(), nullptr));

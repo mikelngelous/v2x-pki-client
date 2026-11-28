@@ -19,6 +19,7 @@ add_library(v2xpki-crypto STATIC
     crypto_ec.cpp
     ecies.cpp
     plaintext_file_key_store.cpp
+    internal/evp_key.cpp
 )
 target_link_libraries(v2xpki-crypto PUBLIC v2xpki-codecs OpenSSL::Crypto)
 target_include_directories(v2xpki-crypto PUBLIC
