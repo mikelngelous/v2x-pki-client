@@ -32,6 +32,7 @@ struct Config {
     bool oneshot = false;
     std::string dump_dir; // empty -> no wire dump
     Curve curve = Curve::NistP256;
+    StationPrivacy privacy = StationPrivacy::Unset;
     bool dump_keys = false; // CLI flag only: an env var must not be able to turn this on
 };
 
@@ -46,6 +47,8 @@ static Config parse_config(int argc, char *argv[]) {
     cfg.tlm_hid8 = env_or("TLM_HID8", cfg.tlm_hid8);
     cfg.output_dir = env_or("AT_OUTPUT_DIR", cfg.output_dir);
     cfg.dump_dir = env_or("WIRE_DUMP_DIR", cfg.dump_dir);
+
+    cfg.privacy = parse_station_privacy(env_or("STATION_PRIVACY", ""));
 
     const char *vh = getenv("AT_VALIDITY_HOURS");
     if (vh) cfg.validity_period_hours = std::atol(vh);
@@ -76,6 +79,8 @@ static Config parse_config(int argc, char *argv[]) {
             }
         } else if ((arg == "--output" || arg == "-o") && i + 1 < argc)
             cfg.output_dir = argv[++i];
+        else if (arg == "--privacy" && i + 1 < argc)
+            cfg.privacy = parse_station_privacy(argv[++i]);
         else if (arg == "--validity-hours" && i + 1 < argc)
             cfg.validity_period_hours = std::atol(argv[++i]);
         else if (arg == "--rotation-ratio" && i + 1 < argc)
@@ -89,15 +94,21 @@ static Config parse_config(int argc, char *argv[]) {
                    "  --tlm-hid8 HEX          Pinned TLM HashedId8 (conformant anchor; without\n"
                    "                          it the TLM is bootstrapped via the /tlm shortcut)\n"
                    "  -o, --output DIR        Output directory (default: ./v3-certs)\n"
+                   "  --privacy CLASS         Station class, required: with-privacy, no-privacy\n"
                    "  --validity-hours N      AT validity period in hours (default: 168)\n"
                    "  --rotation-ratio R      Rotate at R*validity (default: 0.8)\n"
                    "  --oneshot               Single rotation then exit\n"
                    "  -h, --help              Show this help\n\n"
                    "Environment variables:\n"
-                   "  PKI_BASE_URL, TLM_HID8, AT_OUTPUT_DIR, AT_VALIDITY_HOURS,\n"
+                   "  PKI_BASE_URL, TLM_HID8, STATION_PRIVACY, AT_OUTPUT_DIR, AT_VALIDITY_HOURS,\n"
                    "  AT_ROTATION_RATIO, EC_VALIDITY_DAYS\n");
             exit(0);
         }
+    }
+
+    if (cfg.privacy == StationPrivacy::Unset) {
+        fprintf(stderr, "[pki-provisioner] FATAL: --privacy with-privacy|no-privacy is required\n");
+        exit(2);
     }
 
     if (cfg.dump_keys) {
@@ -158,7 +169,8 @@ int main(int argc, char *argv[]) {
         printf("\n[pki-provisioner] === AT Rotation #%d ===\n", rotation_count);
 
         auto hid8 = provisioning::rotate_at(http, *anchors, *ec, cfg.psids,
-                                            cfg.validity_period_hours, cfg.output_dir, dump);
+                                            cfg.validity_period_hours, cfg.privacy, cfg.output_dir,
+                                            dump);
         if (hid8) dump.flush();
         if (!hid8) {
             if (cfg.oneshot) return 1;

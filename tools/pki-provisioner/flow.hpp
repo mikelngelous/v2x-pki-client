@@ -4,6 +4,7 @@
 
 #include "pki-provisioner/wire_dump.hpp"
 
+#include "v2xpki/at_request.hpp"
 #include "v2xpki/http_client.hpp"
 #include "v2xpki/key_store.hpp"
 #include "v2xpki/trust_chain.hpp"
@@ -44,7 +45,7 @@ std::optional<EnrolledEc> enrol_ec(v2xpki::HttpClient& http, const TrustAnchors&
 
 std::optional<v2xpki::HashedId8> rotate_at(v2xpki::HttpClient& http, const TrustAnchors& ta,
                                            const EnrolledEc& ec, const std::vector<int64_t>& psids,
-                                           int64_t validity_hours, const std::string& output_dir,
-                                           WireDump& dump);
+                                           int64_t validity_hours, v2xpki::StationPrivacy privacy,
+                                           const std::string& output_dir, WireDump& dump);
 
 } // namespace provisioning

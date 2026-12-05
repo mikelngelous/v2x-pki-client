@@ -67,6 +67,9 @@ Args parse_args(int argc, char **argv) {
         } else if (arg == "--curve") {
             a.curve_str = val;
             ++i;
+        } else if (arg == "--privacy") {
+            a.privacy_str = val;
+            ++i;
         }
     }
     return a;
@@ -99,6 +102,7 @@ void usage(const char *prog, const Command *cmds, size_t count) {
         << "  --canonical-id STR   ITS-S canonical identifier (1-64 bytes, default: v2xpki-its-s)\n"
         << "  --ec-cert PATH       EC cert file for AT request\n"
         << "  --curve NAME         Curve: nist-p256, brainpool-p256r1, brainpool-p384r1\n"
+        << "  --privacy CLASS      Station class for request-at: with-privacy, no-privacy\n"
         << "  --discover           Use CCMS discovery for EA/AA URLs\n";
 }
 

@@ -284,6 +284,7 @@ TEST_F(FacadeTest, AtRequestNoAa) {
     rec.ea_hashed_id_8 = rca_cert_.hashed_id_8;
     rec.requested_psids = {36};
     rec.validity_period_hours = 24;
+    rec.privacy = StationPrivacy::WithPrivacy;
 
     CertInfo dummy_ec;
     dummy_ec.public_key = ec->public_key;

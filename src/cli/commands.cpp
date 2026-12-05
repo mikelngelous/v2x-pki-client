@@ -521,6 +521,11 @@ int cmd_enrol(const Args &a) {
 }
 
 int cmd_request_at(const Args &a) {
+    const auto privacy = parse_station_privacy(a.privacy_str);
+    if (privacy == StationPrivacy::Unset) {
+        std::cerr << "error: --privacy with-privacy|no-privacy is required\n";
+        return 1;
+    }
     if (a.pki_url.empty() || a.keystore_dir.empty()) {
         std::cerr << "error: --pki-url and --keystore-dir required\n";
         return 1;
@@ -654,6 +659,7 @@ int cmd_request_at(const Args &a) {
     rec.requested_psids = {36};
     rec.validity_period_hours = 24;
     rec.curve = curve;
+    rec.privacy = privacy;
 
     if (!a.json) std::cout << "Sending AT request to " << aa_url << "...\n";
     auto result = client.request_authorization_ticket(handle, ec_ci, at_handle, rec);

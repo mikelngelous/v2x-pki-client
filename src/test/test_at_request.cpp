@@ -4,6 +4,16 @@
 #include <gtest/gtest.h>
 
 #include "v2xpki/at_request.hpp"
+#include "internal/asn_ptr.hpp"
+#include "internal/encrypted_data.hpp"
+#include "internal/signed_message.hpp"
+
+extern "C" {
+#include "EcSignature.h"
+#include "EtsiTs102941MessagesCa_EtsiTs102941Data.h"
+#include "EtsiTs102941MessagesCa_EtsiTs102941DataContent.h"
+#include "InnerAtRequest.h"
+}
 #include "v2xpki/crypto_ec.hpp"
 #include "v2xpki/trust_chain.hpp"
 
@@ -64,6 +74,7 @@ TEST_F(AtRequestTest, ValidateOk) {
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
     rec.requested_psids = {36, 37};
     rec.validity_period_hours = 24;
+    rec.privacy = StationPrivacy::WithPrivacy;
     EXPECT_TRUE(validate_at_record(rec));
 }
 
@@ -74,6 +85,7 @@ TEST_F(AtRequestTest, ValidateBadKey) {
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
     rec.requested_psids = {36};
     rec.validity_period_hours = 24;
+    rec.privacy = StationPrivacy::WithPrivacy;
 
     std::string err;
     EXPECT_FALSE(validate_at_record(rec, &err));
@@ -87,6 +99,7 @@ TEST_F(AtRequestTest, ValidateEmptyPsids) {
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
     rec.requested_psids = {};
     rec.validity_period_hours = 24;
+    rec.privacy = StationPrivacy::WithPrivacy;
     EXPECT_FALSE(validate_at_record(rec));
 }
 
@@ -97,6 +110,7 @@ TEST_F(AtRequestTest, ValidateBadValidity) {
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
     rec.requested_psids = {36};
     rec.validity_period_hours = 0;
+    rec.privacy = StationPrivacy::WithPrivacy;
     EXPECT_FALSE(validate_at_record(rec));
 }
 
@@ -107,6 +121,7 @@ TEST_F(AtRequestTest, Assemble) {
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
     rec.requested_psids = {36, 37};
     rec.validity_period_hours = 48;
+    rec.privacy = StationPrivacy::WithPrivacy;
 
     auto desc = assemble_at_request(rec, std::chrono::system_clock::now());
     EXPECT_EQ(desc.verification_key.size(), 65u);
@@ -123,6 +138,7 @@ TEST_F(AtRequestTest, EncodeProducesBytes) {
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
     rec.requested_psids = {36};
     rec.validity_period_hours = 24;
+    rec.privacy = StationPrivacy::WithPrivacy;
 
     auto desc = assemble_at_request(rec, std::chrono::system_clock::now());
     auto encoded = encode_at_request(desc, aa_cert_, ea_cert_, ec_cert_,
@@ -140,6 +156,7 @@ TEST_F(AtRequestTest, EncodeBadAa) {
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
     rec.requested_psids = {36};
     rec.validity_period_hours = 24;
+    rec.privacy = StationPrivacy::WithPrivacy;
 
     auto desc = assemble_at_request(rec, std::chrono::system_clock::now());
     CertInfo bad_aa = aa_cert_;
@@ -159,6 +176,7 @@ TEST_F(AtRequestTest, EncodeEciesWrapped) {
     rec.ea_hashed_id_8 = ea_cert_.hashed_id_8;
     rec.requested_psids = {36, 37, 38};
     rec.validity_period_hours = 72;
+    rec.privacy = StationPrivacy::WithPrivacy;
 
     auto desc = assemble_at_request(rec, std::chrono::system_clock::now());
     auto encoded = encode_at_request(desc, aa_cert_, ea_cert_, ec_cert_,
@@ -167,4 +185,88 @@ TEST_F(AtRequestTest, EncodeEciesWrapped) {
     ASSERT_TRUE(encoded.has_value());
     EXPECT_GT(encoded->encoded.size(), 200u);
     EXPECT_EQ(encoded->encoded[0], 0x03); // Ieee1609Dot2Data protocolVersion
+}
+
+namespace {
+
+AtRecord at_record(const KeyPair& at_keys, const CertInfo& aa, const CertInfo& ea,
+                   StationPrivacy privacy, int64_t hours) {
+    AtRecord rec;
+    rec.at_public_key = at_keys.public_key;
+    rec.aa_hashed_id_8 = aa.hashed_id_8;
+    rec.ea_hashed_id_8 = ea.hashed_id_8;
+    rec.requested_psids = {36};
+    rec.validity_period_hours = hours;
+    rec.privacy = privacy;
+    return rec;
+}
+
+EcSignature_PR ec_signature_choice(const std::vector<uint8_t>& request, const KeyPair& aa_keys,
+                                   const CertInfo& aa_cert) {
+    auto plain = enc::decrypt(request, aa_keys.private_key.to_vector(), {},
+                              crypto::hash_sha256(aa_cert.cert_bytes.to_vector()));
+    if (!plain) return EcSignature_PR_NOTHING;
+    auto signed_outer = signed_msg::unwrap(*plain);
+    if (!signed_outer) return EcSignature_PR_NOTHING;
+    const auto& etsi = signed_outer->payload_coer;
+    auto data = asn_decode<
+        EtsiTs102941MessagesCa_EtsiTs102941Data_t>(asn_DEF_EtsiTs102941MessagesCa_EtsiTs102941Data,
+                                                   etsi.data(), etsi.size());
+    if (!data || !data->content) return EcSignature_PR_NOTHING;
+    const auto* content = reinterpret_cast<
+        const EtsiTs102941MessagesCa_EtsiTs102941DataContent_t*>(data->content);
+    if (content->present !=
+            EtsiTs102941MessagesCa_EtsiTs102941DataContent_PR_authorizationRequest ||
+        !content->choice.authorizationRequest || !content->choice.authorizationRequest->ecSignature)
+        return EcSignature_PR_NOTHING;
+    return content->choice.authorizationRequest->ecSignature->present;
+}
+
+} // namespace
+
+TEST_F(AtRequestTest, ValidateRejectsAnUndeclaredStationClass) {
+    EXPECT_FALSE(validate_at_record(at_record(at_keys_, aa_cert_, ea_cert_, StationPrivacy::Unset,
+                                              24)));
+}
+
+TEST_F(AtRequestTest, ValidityIsCappedByStationClass) {
+    EXPECT_TRUE(validate_at_record(at_record(at_keys_, aa_cert_, ea_cert_,
+                                             StationPrivacy::WithPrivacy,
+                                             kMaxAtValidityWithPrivacyHours)));
+    EXPECT_FALSE(validate_at_record(at_record(at_keys_, aa_cert_, ea_cert_,
+                                              StationPrivacy::WithPrivacy,
+                                              kMaxAtValidityWithPrivacyHours + 1)));
+    EXPECT_TRUE(validate_at_record(at_record(at_keys_, aa_cert_, ea_cert_,
+                                             StationPrivacy::NoPrivacy,
+                                             kMaxAtValidityNoPrivacyHours)));
+    EXPECT_FALSE(validate_at_record(at_record(at_keys_, aa_cert_, ea_cert_,
+                                              StationPrivacy::NoPrivacy,
+                                              kMaxAtValidityNoPrivacyHours + 1)));
+}
+
+TEST_F(AtRequestTest, EncodeRefusesAnUndeclaredStationClass) {
+    ASSERT_TRUE(pool_ok_);
+    auto desc = assemble_at_request(at_record(at_keys_, aa_cert_, ea_cert_, StationPrivacy::Unset,
+                                              24),
+                                    std::chrono::system_clock::now());
+    auto encoded = encode_at_request(desc, aa_cert_, ea_cert_, ec_cert_,
+                                     ec_keys_.private_key.to_vector(),
+                                     at_keys_.private_key.to_vector());
+    ASSERT_FALSE(encoded.has_value());
+    EXPECT_EQ(encoded.error(), Error::InvalidArgument);
+}
+
+TEST_F(AtRequestTest, StationClassSelectsTheEcSignatureForm) {
+    ASSERT_TRUE(pool_ok_);
+    for (auto privacy : {StationPrivacy::WithPrivacy, StationPrivacy::NoPrivacy}) {
+        auto desc = assemble_at_request(at_record(at_keys_, aa_cert_, ea_cert_, privacy, 24),
+                                        std::chrono::system_clock::now());
+        auto encoded = encode_at_request(desc, aa_cert_, ea_cert_, ec_cert_,
+                                         ec_keys_.private_key.to_vector(),
+                                         at_keys_.private_key.to_vector());
+        ASSERT_TRUE(encoded.has_value());
+        auto expected = privacy == StationPrivacy::NoPrivacy ? EcSignature_PR_ecSignature
+                                                             : EcSignature_PR_encryptedEcSignature;
+        EXPECT_EQ(ec_signature_choice(encoded->encoded.to_vector(), aa_keys_, aa_cert_), expected);
+    }
 }

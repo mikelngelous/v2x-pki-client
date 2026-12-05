@@ -17,6 +17,20 @@
 
 namespace v2xpki {
 
+// TS 102 941 §6.2.3.3.1
+enum class StationPrivacy : uint8_t {
+    Unset,
+    WithPrivacy,
+    NoPrivacy,
+};
+
+StationPrivacy parse_station_privacy(const std::string& name);
+
+// C-ITS CP release 3.0 (347)
+inline constexpr int64_t kMaxAtValidityWithPrivacyHours = 7 * 24;
+// C-ITS CP release 3.0 (348), counted as (344) defines preloading
+inline constexpr int64_t kMaxAtValidityNoPrivacyHours = 90 * 24;
+
 // --- Record ---
 struct AtRecord {
     StaticBytes<kP384PublicKeyLen> at_public_key; // uncompressed (65B P-256, 97B P-384)
@@ -25,6 +39,7 @@ struct AtRecord {
     std::vector<PsidSspEntry> requested_psids;
     int64_t validity_period_hours = 24;
     Curve curve = Curve::NistP256;
+    StationPrivacy privacy = StationPrivacy::Unset;
 };
 
 // --- Validator ---
@@ -41,6 +56,7 @@ struct AtRequestDescription {
     StaticBytes<32> hmac_key; // random, InnerAtRequest.hmacKey SIZE(32)
     StaticBytes<16> key_tag; // HMAC-SHA256 tag over shared request, SharedAtRequest.keyTag
     Curve curve = Curve::NistP256;
+    StationPrivacy privacy = StationPrivacy::Unset;
 };
 
 AtRequestDescription assemble_at_request(const AtRecord& rec,

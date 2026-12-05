@@ -58,6 +58,12 @@ uint32_t unix_to_tai32(std::chrono::system_clock::time_point tp) {
 
 // --- Validator ---
 
+StationPrivacy parse_station_privacy(const std::string& name) {
+    if (name == "with-privacy") return StationPrivacy::WithPrivacy;
+    if (name == "no-privacy") return StationPrivacy::NoPrivacy;
+    return StationPrivacy::Unset;
+}
+
 bool validate_at_record(const AtRecord& rec, std::string* err) {
     if (rec.at_public_key.size() != pubkey_len(rec.curve) || rec.at_public_key[0] != 0x04) {
         if (err) *err = "at_public_key must be uncompressed (0x04 prefix, correct size for curve)";
@@ -73,8 +79,15 @@ bool validate_at_record(const AtRecord& rec, std::string* err) {
             return false;
         }
     }
-    if (rec.validity_period_hours <= 0 || rec.validity_period_hours > 87600) {
-        if (err) *err = "validity_period_hours must be 1-87600";
+    if (rec.privacy == StationPrivacy::Unset) {
+        if (err) *err = "privacy must be declared (TS 102 941 §6.2.3.3.1)";
+        return false;
+    }
+    const int64_t max_hours = rec.privacy == StationPrivacy::WithPrivacy
+                                  ? kMaxAtValidityWithPrivacyHours
+                                  : kMaxAtValidityNoPrivacyHours;
+    if (rec.validity_period_hours <= 0 || rec.validity_period_hours > max_hours) {
+        if (err) *err = "validity_period_hours exceeds the C-ITS CP limit for the station class";
         return false;
     }
     return true;
@@ -94,6 +107,7 @@ AtRequestDescription assemble_at_request(const AtRecord& rec,
     desc.aa_hid8 = rec.aa_hashed_id_8;
     desc.ea_hid8 = rec.ea_hashed_id_8;
     desc.curve = rec.curve;
+    desc.privacy = rec.privacy;
 
     auto hmac_kp = crypto::generate_keypair(); // reuse keygen for random bytes
     if (hmac_kp) {
@@ -112,6 +126,7 @@ Result<AtRequestResult> encode_at_request(const AtRequestDescription& desc, cons
                                           const CertInfo& ea_cert, const CertInfo& ec_cert,
                                           const std::vector<uint8_t>& ec_private_key,
                                           const std::vector<uint8_t>& at_private_key) {
+    if (desc.privacy == StationPrivacy::Unset) return Error::InvalidArgument;
 
     // keyTag = HMAC-SHA256(hmacKey, OER(PublicVerificationKey))[:16]
     auto curve = desc.curve;
@@ -187,30 +202,50 @@ Result<AtRequestResult> encode_at_request(const AtRequestDescription& desc, cons
         return Error::Crypto;
     }
 
-    /* ECIES encrypt the signed external payload to EA's encryption key
-       (fall back to public_key for synthetic test certs without one).
-       ECIES is always P-256 (NIST or Brainpool), even for P-384 certs.
-    */
-    std::vector<uint8_t> ea_enc_key = ea_cert.encryption_key.empty()
-                                          ? ea_cert.public_key.to_vector()
-                                          : ea_cert.encryption_key.to_vector();
-    if (ea_enc_key.size() < 33) {
-        ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_SharedAtRequest, &shared);
-        return Error::InvalidArgument;
-    }
-    // ECIES curve matches the EA cert's encryption key curve, not the requester's curve.
-    Curve ea_ecies_curve = ea_cert.enc_curve;
-    auto p1_ea = crypto::hash_sha256(ea_cert.cert_bytes.to_vector());
-    auto ecies_ea = crypto::ecies_encrypt(ea_enc_key, signed_ext_bytes, p1_ea, ea_ecies_curve);
-    if (!ecies_ea) {
-        ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_SharedAtRequest, &shared);
-        return Error::Crypto;
-    }
+    EcSignature_t* ec_signature = nullptr;
+    if (desc.privacy == StationPrivacy::NoPrivacy) {
+        auto ext = asn_decode<EtsiTs103097Data_SignedExternalPayload_t>(
+            asn_DEF_EtsiTs103097Data_SignedExternalPayload, signed_ext_bytes.data(),
+            signed_ext_bytes.size());
+        if (!ext) {
+            ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_SharedAtRequest, &shared);
+            return Error::Encode;
+        }
+        ec_signature = asn_calloc<EcSignature_t>();
+        ec_signature->present = EcSignature_PR_ecSignature;
+        ec_signature->choice.ecSignature = reinterpret_cast<
+            struct EtsiTs103097Data_SignedExternalPayload*>(ext.release());
+    } else {
+        /* ECIES encrypt the signed external payload to EA's encryption key
+           (fall back to public_key for synthetic test certs without one).
+           ECIES is always P-256 (NIST or Brainpool), even for P-384 certs.
+        */
+        std::vector<uint8_t> ea_enc_key = ea_cert.encryption_key.empty()
+                                              ? ea_cert.public_key.to_vector()
+                                              : ea_cert.encryption_key.to_vector();
+        if (ea_enc_key.size() < 33) {
+            ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_SharedAtRequest, &shared);
+            return Error::InvalidArgument;
+        }
+        // ECIES curve matches the EA cert's encryption key curve, not the requester's curve.
+        Curve ea_ecies_curve = ea_cert.enc_curve;
+        auto p1_ea = crypto::hash_sha256(ea_cert.cert_bytes.to_vector());
+        auto ecies_ea = crypto::ecies_encrypt(ea_enc_key, signed_ext_bytes, p1_ea, ea_ecies_curve);
+        if (!ecies_ea) {
+            ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_SharedAtRequest, &shared);
+            return Error::Crypto;
+        }
 
-    auto* enc_ec_sig = enc::build_encrypted_data(*ecies_ea, ea_cert, ea_ecies_curve);
-    if (!enc_ec_sig) {
-        ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_SharedAtRequest, &shared);
-        return Error::Encode;
+        auto* enc_ec_sig = enc::build_encrypted_data(*ecies_ea, ea_cert, ea_ecies_curve);
+        if (!enc_ec_sig) {
+            ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_SharedAtRequest, &shared);
+            return Error::Encode;
+        }
+
+        ec_signature = asn_calloc<EcSignature_t>();
+        ec_signature->present = EcSignature_PR_encryptedEcSignature;
+        ec_signature->choice
+            .encryptedEcSignature = (struct EtsiTs103097Data_Encrypted*)((void*)enc_ec_sig);
     }
 
     InnerAtRequest_t inner{};
@@ -243,17 +278,12 @@ Result<AtRequestResult> encode_at_request(const AtRequestDescription& desc, cons
                                                         shared_coer.size());
     ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_SharedAtRequest, &shared);
     if (!shared_decoded) {
-        ASN_STRUCT_FREE(asn_DEF_Ieee1609Dot2Data, enc_ec_sig);
+        ASN_STRUCT_FREE(asn_DEF_EcSignature, ec_signature);
         ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_InnerAtRequest, &inner);
         return Error::Encode;
     }
     inner.sharedAtRequest = shared_decoded.release();
 
-    // ecSignature = encryptedEcSignature (ECIES to EA)
-    auto* ec_signature = asn_calloc<EcSignature_t>();
-    ec_signature->present = EcSignature_PR_encryptedEcSignature;
-    ec_signature->choice
-        .encryptedEcSignature = (struct EtsiTs103097Data_Encrypted*)((void*)enc_ec_sig);
     inner.ecSignature = ec_signature;
 
     auto inner_bytes = coer::encode(&asn_DEF_InnerAtRequest, &inner);

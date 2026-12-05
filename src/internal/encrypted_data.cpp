@@ -143,23 +143,28 @@ std::optional<std::vector<uint8_t>> decrypt_encrypted_content(const EncryptedDat
 
 }
 
+Result<std::vector<uint8_t>> decrypt(const std::vector<uint8_t> &coer,
+                                     const std::vector<uint8_t> &recipient_private_key,
+                                     const std::vector<uint8_t> &request_aes_key,
+                                     const std::vector<uint8_t> &kdf_p1) {
+    auto outer = asn_decode<Ieee1609Dot2Data_t>(asn_DEF_Ieee1609Dot2Data, coer.data(), coer.size());
+    if (!outer) return Error::Decode;
+    if (!outer->content || outer->content->present != Ieee1609Dot2Content_PR_encryptedData)
+        return Error::Decode;
+    auto plaintext = decrypt_encrypted_content(outer->content->choice.encryptedData,
+                                               recipient_private_key, request_aes_key, kdf_p1);
+    if (!plaintext) return Error::Crypto;
+    return *plaintext;
+}
+
 Result<std::vector<uint8_t>> decrypt_and_unwrap(const std::vector<uint8_t> &response_bytes,
                                                 const std::vector<uint8_t> &recipient_private_key,
                                                 const std::vector<uint8_t> &request_aes_key,
                                                 uint8_t etsi_response_tag,
                                                 const CertInfo &signer_cert,
                                                 const std::vector<uint8_t> &kdf_p1) {
-
-    auto outer = asn_decode<Ieee1609Dot2Data_t>(asn_DEF_Ieee1609Dot2Data, response_bytes.data(),
-                                                response_bytes.size());
-    if (!outer) return Error::Decode;
-
-    if (!outer->content || outer->content->present != Ieee1609Dot2Content_PR_encryptedData)
-        return Error::Decode;
-
-    auto plaintext = decrypt_encrypted_content(outer->content->choice.encryptedData,
-                                               recipient_private_key, request_aes_key, kdf_p1);
-    if (!plaintext) return Error::Crypto;
+    auto plaintext = decrypt(response_bytes, recipient_private_key, request_aes_key, kdf_p1);
+    if (!plaintext) return plaintext.error();
 
     auto signed_inner = signed_msg::unwrap(*plaintext);
     if (!signed_inner) return Error::Decode;

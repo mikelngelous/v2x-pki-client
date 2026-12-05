@@ -23,6 +23,7 @@ struct Args {
     std::string canonical_id;
     bool canonical_id_set = false;
     std::string curve_str;
+    std::string privacy_str;
     bool json = false;
     bool discover_mode = false;
 };

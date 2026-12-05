@@ -209,7 +209,8 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int
 
 std::optional<HashedId8> rotate_at(HttpClient& http, const TrustAnchors& ta, const EnrolledEc& ec,
                                    const std::vector<int64_t>& psids, int64_t validity_hours,
-                                   const std::string& output_dir, WireDump& dump) {
+                                   StationPrivacy privacy, const std::string& output_dir,
+                                   WireDump& dump) {
     auto at_kp = crypto::generate_keypair(ec.cert.curve);
     if (!at_kp) {
         fprintf(stderr, "[pki-provisioner] ERROR: AT keygen failed\n");
@@ -224,6 +225,13 @@ std::optional<HashedId8> rotate_at(HttpClient& http, const TrustAnchors& ta, con
     rec.validity_period_hours = validity_hours;
     // ecSignature is signed with the EC cert's curve
     rec.curve = ec.cert.curve;
+    rec.privacy = privacy;
+
+    std::string err;
+    if (!validate_at_record(rec, &err)) {
+        fprintf(stderr, "[pki-provisioner] ERROR: AT request rejected locally: %s\n", err.c_str());
+        return std::nullopt;
+    }
 
     auto desc = assemble_at_request(rec, std::chrono::system_clock::now());
     auto req = encode_at_request(desc, ta.aa, ta.ea, ec.cert, ec.ec_kp.private_key.to_vector(),
