@@ -1,7 +1,7 @@
 # v2x-pki-client — ETSI C-ITS PKI client.
 
 cmake_minimum_required(VERSION 3.16)
-project(v2xpki VERSION 0.1.0 LANGUAGES C CXX)
+project(v2xpki VERSION 0.2.0 LANGUAGES C CXX)
 
 find_package(OpenSSL REQUIRED)
 if(OPENSSL_VERSION VERSION_LESS 3.0.13)
