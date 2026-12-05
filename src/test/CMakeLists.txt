@@ -77,6 +77,7 @@ target_link_libraries(test_authorization_response_code PRIVATE v2xpki-crypto GTe
 gtest_discover_tests(test_authorization_response_code TEST_PREFIX pki.)
 
 add_executable(test_trust_list test_trust_list.cpp)
+target_include_directories(test_trust_list PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(test_trust_list PRIVATE v2xpki-facade GTest::gtest_main)
 gtest_discover_tests(test_trust_list TEST_PREFIX pki.)
 

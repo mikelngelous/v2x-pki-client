@@ -348,6 +348,9 @@ Result<TrustTopology> PkiClient::discover_trust() {
 
     // For each RCA, find its DC URL and fetch the RCA CTL
     result.ctl_signature_verified = true; // AND identity; will &= per RCA
+    result.ctl_is_full = true;
+    result.ctl_next_update = 0;
+    result.ctl_expired = false;
     for (auto& rca : result.rcas) {
         auto dc_url = find_dc_url(result.dcs, rca.hashed_id_8, base_url);
         auto rca_hid8_hex = hid8_hex_upper(rca.hashed_id_8);
@@ -357,6 +360,7 @@ Result<TrustTopology> PkiClient::discover_trust() {
         if (!ctl_resp || ctl_resp->status_code != 200) {
             log(impl_->config, "[discover] CTL fetch failed for RCA ", rca_hid8_hex, " (HTTP ",
                 (ctl_resp ? ctl_resp->status_code : 0), ")\n");
+            result.ctl_complete = false;
             continue;
         }
 
@@ -365,12 +369,14 @@ Result<TrustTopology> PkiClient::discover_trust() {
         if (!ctl_topo) {
             log(impl_->config, "[discover] CTL decode failed for RCA ", rca_hid8_hex, "\n");
             result.ctl_signature_verified = false;
+            result.ctl_complete = false;
             continue;
         }
         if (!ctl_topo->ctl_signature_verified) {
             log(impl_->config, "[discover] CTL signature verification failed for RCA ",
                 rca_hid8_hex, " — skipping its EA/AA/DC\n");
             result.ctl_signature_verified = false;
+            result.ctl_complete = false;
             continue;
         }
 
@@ -384,6 +390,13 @@ Result<TrustTopology> PkiClient::discover_trust() {
         }
         for (const auto& dc : ctl_topo->dcs)
             result.dcs.push_back(dc);
+
+        result.ctl_is_full = result.ctl_is_full && ctl_topo->ctl_is_full;
+        result.ctl_expired = result.ctl_expired || ctl_topo->ctl_expired;
+        if (ctl_topo->ctl_next_update > 0 &&
+            (result.ctl_next_update == 0 || ctl_topo->ctl_next_update < result.ctl_next_update)) {
+            result.ctl_next_update = ctl_topo->ctl_next_update;
+        }
     }
 
     if (!result.ctl_signature_verified) {

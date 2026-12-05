@@ -4,6 +4,15 @@
 
 #include "v2xpki/trust_list.hpp"
 #include "v2xpki/crypto_ec.hpp"
+#include "internal/coer.hpp"
+#include "internal/signed_envelope.hpp"
+
+extern "C" {
+#include "CtlFormat.h"
+#include "EtsiTs102941MessagesCa_EtsiTs102941Data.h"
+#include "EtsiTs102941MessagesCa_EtsiTs102941DataContent.h"
+#include "ToBeSignedRcaCtl.h"
+}
 
 using namespace v2xpki;
 
@@ -37,6 +46,8 @@ TEST(TrustListTest, TrustTopologyDefaults) {
     EXPECT_FALSE(topo.ctl_expired);
     EXPECT_FALSE(topo.ectl_signature_verified);
     EXPECT_FALSE(topo.ctl_signature_verified);
+    EXPECT_FALSE(topo.ctl_is_full);
+    EXPECT_TRUE(topo.ctl_complete);
 }
 
 TEST(TrustListTest, DecodeGarbage) {
@@ -166,4 +177,83 @@ TEST_F(SelectAuthoritiesTest, FindEaFindAaByHashedId8) {
     EXPECT_EQ(find_aa(topo, topo.aas[0].cert.hashed_id_8), &topo.aas[0]);
     EXPECT_EQ(find_ea(topo, rca1_.hashed_id_8), nullptr);
     EXPECT_EQ(find_aa(topo, topo.eas[0].cert.hashed_id_8), nullptr);
+}
+
+namespace {
+
+std::vector<uint8_t> signed_ctl(const CertInfo& rca, const std::vector<uint8_t>& rca_private_key,
+                                int is_full, long next_update) {
+    CtlFormat_t ctl{};
+    ctl.version = 1;
+    ctl.nextUpdate = next_update;
+    ctl.isFullCtl = is_full;
+    ctl.ctlSequence = 42;
+    EtsiTs102941MessagesCa_EtsiTs102941DataContent_t content{};
+    content.present = EtsiTs102941MessagesCa_EtsiTs102941DataContent_PR_certificateTrustListRca;
+    content.choice.certificateTrustListRca = reinterpret_cast<struct ToBeSignedRcaCtl*>(&ctl);
+
+    EtsiTs102941MessagesCa_EtsiTs102941Data_t data{};
+    data.version = 1;
+    data.content = reinterpret_cast<struct EtsiTs102941DataContent*>(&content);
+
+    auto etsi = coer::encode(&asn_DEF_EtsiTs102941MessagesCa_EtsiTs102941Data, &data);
+    ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_CtlFormat, &ctl);
+    if (etsi.empty()) return {};
+    return sign::build_signed_by_cert(etsi, rca, rca_private_key);
+}
+
+} // namespace
+
+class CtlFlagsTest : public ::testing::Test {
+protected:
+    static KeyPair rca_kp_;
+    static CertInfo rca_;
+    static bool pool_ok_;
+
+    static void SetUpTestSuite() {
+        auto kp = crypto::generate_keypair();
+        if (!kp) return;
+        rca_kp_ = *kp;
+        auto rca = cert_utils::build_root_cert("rca_ctl", kp->public_key.to_vector(),
+                                               kp->private_key.to_vector());
+        if (!rca) return;
+        rca_ = *rca;
+        pool_ok_ = true;
+    }
+};
+
+KeyPair CtlFlagsTest::rca_kp_;
+CertInfo CtlFlagsTest::rca_;
+bool CtlFlagsTest::pool_ok_ = false;
+
+TEST_F(CtlFlagsTest, FullCtlIsReportedAsFull) {
+    ASSERT_TRUE(pool_ok_);
+    auto coer = signed_ctl(rca_, rca_kp_.private_key.to_vector(), 1, 3000000);
+    ASSERT_FALSE(coer.empty());
+
+    auto topo = decode_rca_ctl(coer, rca_.public_key.to_vector(), rca_.cert_bytes.to_vector());
+    ASSERT_TRUE(topo.has_value());
+    EXPECT_TRUE(topo->ctl_signature_verified);
+    EXPECT_TRUE(topo->ctl_is_full);
+    EXPECT_EQ(topo->ctl_next_update, 3000000u);
+}
+
+TEST_F(CtlFlagsTest, DeltaCtlIsNotReportedAsFull) {
+    ASSERT_TRUE(pool_ok_);
+    auto coer = signed_ctl(rca_, rca_kp_.private_key.to_vector(), 0, 3000000);
+    ASSERT_FALSE(coer.empty());
+
+    auto topo = decode_rca_ctl(coer, rca_.public_key.to_vector(), rca_.cert_bytes.to_vector());
+    ASSERT_TRUE(topo.has_value());
+    EXPECT_FALSE(topo->ctl_is_full);
+}
+
+TEST_F(CtlFlagsTest, ExpiredNextUpdateIsFlagged) {
+    ASSERT_TRUE(pool_ok_);
+    auto coer = signed_ctl(rca_, rca_kp_.private_key.to_vector(), 1, 1);
+    ASSERT_FALSE(coer.empty());
+
+    auto topo = decode_rca_ctl(coer, rca_.public_key.to_vector(), rca_.cert_bytes.to_vector());
+    ASSERT_TRUE(topo.has_value());
+    EXPECT_TRUE(topo->ctl_expired);
 }
