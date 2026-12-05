@@ -461,6 +461,18 @@ int cmd_enrol(const Args &a) {
             std::cout << "Canonical key generated: " << key_id << " (" << to_string(curve) << ")\n";
     }
 
+    auto ec_handle_opt = KeyHandle::from(key_id + "-ec");
+    if (!ec_handle_opt) {
+        std::cerr << "error: --canonical-key too long to derive an EC key handle\n";
+        return 1;
+    }
+    auto ec_kp = crypto::generate_keypair(curve);
+    if (!ec_kp || !client.key_store().store_keypair(*ec_handle_opt, *ec_kp)) {
+        std::cerr << "error: EC keygen failed\n";
+        return 1;
+    }
+    if (!a.json) std::cout << "EC verification key generated: " << key_id << "-ec\n";
+
     auto ea_hid8 = compute_hid8(ea_resp->body);
     if (!a.json) std::cout << "EA HID8: " << hid8_hex(ea_hid8) << "\n";
 
@@ -478,6 +490,7 @@ int cmd_enrol(const Args &a) {
 
     EcRecord rec;
     rec.canonical_public_key = kp.public_key;
+    rec.verification_public_key = ec_kp->public_key;
     rec.ea_hashed_id_8 = ea_hid8;
     rec.requested_psids = {ec_request_permission()};
     rec.validity_period_days = 30;
@@ -487,7 +500,7 @@ int cmd_enrol(const Args &a) {
     if (!a.json)
         std::cout << "Sending EC request to " << ea_url << " (canonical-id: " << canonical_id
                   << ")...\n";
-    auto result = client.request_enrolment_credential(handle, rec);
+    auto result = client.request_enrolment_credential(handle, *ec_handle_opt, rec);
     if (!result) {
         std::cerr << "error: enrolment request failed: " << to_string(result.error()) << "\n";
         return 1;
@@ -559,7 +572,8 @@ int cmd_request_at(const Args &a) {
     }
     if (!a.json) std::cout << "Canonical ID: " << canonical_id << "\n";
 
-    std::string ec_key_id = a.canonical_key.empty() ? "canonical" : a.canonical_key;
+    std::string key_id = a.canonical_key.empty() ? "canonical" : a.canonical_key;
+    std::string ec_key_id = key_id + "-ec";
 
     std::string ec_cert_path = a.ec_cert.empty() ? (a.keystore_dir + "/ec.cert") : a.ec_cert;
     auto ec_cert_bytes = read_file(ec_cert_path);
@@ -580,13 +594,13 @@ int cmd_request_at(const Args &a) {
 
     auto handle_opt = KeyHandle::from(ec_key_id);
     if (!handle_opt) {
-        std::cerr << "error: --canonical-key must be 1-64 chars of [A-Za-z0-9_-]\n";
+        std::cerr << "error: --canonical-key too long to derive an EC key handle\n";
         return 1;
     }
     auto &handle = *handle_opt;
     auto kp = client.key_store().load_keypair(handle);
     if (!kp) {
-        std::cerr << "error: cannot load EC key '" << ec_key_id << "'\n";
+        std::cerr << "error: cannot load EC key '" << ec_key_id << "' (run enrol first)\n";
         return 1;
     }
 
@@ -625,7 +639,7 @@ int cmd_request_at(const Args &a) {
         std::cerr << "error: AT keygen failed\n";
         return 1;
     }
-    auto at_handle_opt = KeyHandle::from(ec_key_id + "-at");
+    auto at_handle_opt = KeyHandle::from(key_id + "-at");
     if (!at_handle_opt) {
         std::cerr << "error: --canonical-key too long to derive an AT key handle\n";
         return 1;

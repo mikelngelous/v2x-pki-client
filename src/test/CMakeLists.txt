@@ -81,6 +81,7 @@ target_link_libraries(test_trust_list PRIVATE v2xpki-facade GTest::gtest_main)
 gtest_discover_tests(test_trust_list TEST_PREFIX pki.)
 
 add_executable(test_ec_request test_ec_request.cpp)
+target_include_directories(test_ec_request PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(test_ec_request PRIVATE v2xpki-facade GTest::gtest_main)
 gtest_discover_tests(test_ec_request TEST_PREFIX pki.)
 

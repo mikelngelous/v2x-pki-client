@@ -45,6 +45,9 @@ std::optional<std::vector<uint8_t>> ecdh_derive(const std::vector<uint8_t>& priv
                                                 const std::vector<uint8_t>& peer_public_key,
                                                 Curve curve);
 
+// Equal regardless of SEC1 compression.
+bool same_point(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b);
+
 // --- Hashing (dispatch by curve) ---
 std::vector<uint8_t> hash_sha256(const std::vector<uint8_t>& data);
 std::vector<uint8_t> hash_sha384(const std::vector<uint8_t>& data);

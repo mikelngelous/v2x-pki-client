@@ -34,7 +34,7 @@ bool write_anchors(const TrustAnchors& ta, const std::string& output_dir, WireDu
 
 struct EnrolledEc {
     v2xpki::CertInfo cert;
-    v2xpki::KeyPair canonical_kp;
+    v2xpki::KeyPair ec_kp;
 };
 
 // No PSID parameter: TS 103 097 §7.2.2 fixes the EC's appPermissions to certificate-request.

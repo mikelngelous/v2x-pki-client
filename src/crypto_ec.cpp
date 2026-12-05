@@ -208,6 +208,19 @@ std::optional<Signature> ecdsa_sign_digest(const std::vector<uint8_t>& private_k
     return result;
 }
 
+bool same_point(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) {
+    if (a.empty() || b.empty()) return false;
+    if (a.size() == b.size()) return a == b;
+    const auto& full = a[0] == 0x04 ? a : b;
+    const auto& compact = a[0] == 0x04 ? b : a;
+    if (full[0] != 0x04 || (compact[0] != 0x02 && compact[0] != 0x03)) return false;
+    auto coord = (full.size() - 1) / 2;
+    if (compact.size() != coord + 1) return false;
+    bool y_odd = (full.back() & 1) != 0;
+    return std::equal(compact.begin() + 1, compact.end(), full.begin() + 1) &&
+           compact[0] == (y_odd ? 0x03 : 0x02);
+}
+
 bool ecdsa_verify(const std::vector<uint8_t>& public_key, const std::vector<uint8_t>& message,
                   const Signature& sig) {
 

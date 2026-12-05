@@ -131,20 +131,23 @@ std::string header_of(const HttpResponse& r, const std::string& name) {
 std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int64_t validity_days,
                                    WireDump& dump, Curve curve) {
     auto canonical_kp = crypto::generate_keypair(curve);
-    if (!canonical_kp) {
+    auto ec_kp = crypto::generate_keypair(curve);
+    if (!canonical_kp || !ec_kp) {
         fprintf(stderr, "[pki-provisioner] FATAL: EC keygen failed\n");
         return std::nullopt;
     }
 
     EcRecord rec;
     rec.canonical_public_key = canonical_kp->public_key;
+    rec.verification_public_key = ec_kp->public_key;
     rec.ea_hashed_id_8 = ta.ea.hashed_id_8;
     rec.requested_psids = {ec_request_permission()};
     rec.validity_period_days = validity_days;
     rec.curve = curve;
 
     auto desc = assemble_ec_request(rec, std::chrono::system_clock::now());
-    auto req = encode_ec_request(desc, ta.ea, canonical_kp->private_key.to_vector());
+    auto req = encode_ec_request(desc, ta.ea, canonical_kp->private_key.to_vector(),
+                                 ec_kp->private_key.to_vector());
     if (!req) {
         fprintf(stderr, "[pki-provisioner] FATAL: encode_ec_request: %s\n", to_string(req.error()));
         return std::nullopt;
@@ -170,7 +173,9 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int
     dump.record_key("ec_request_aes_key", req->request_aes_key.to_vector(),
                     "AES-128 key of the EC request; the response reuses it as PSK");
     dump.record_key("canonical_private_key", canonical_kp->private_key.to_vector(),
-                    "station canonical private key (SEC1 scalar)");
+                    "station canonical private key (SEC1 scalar), signs the outer envelope");
+    dump.record_key("ec_private_key", ec_kp->private_key.to_vector(),
+                    "new verification key certified by the EC (SEC1 scalar), signs the PoP");
     dump.record("ec_response", "received", http_resp->body,
                 "outer-encrypted; the inner PDU needs the per-request AES key, not dumped",
                 http_resp->status_code, header_of(*http_resp, "content-type"));
@@ -196,7 +201,7 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int
 
     EnrolledEc ec;
     ec.cert = *resp->certificate;
-    ec.canonical_kp = *canonical_kp;
+    ec.ec_kp = *ec_kp;
 
     printf("[pki-provisioner] EC enrolled OK! cert: %zuB  HID8: %s\n", ec.cert.cert_bytes.size(),
            hex8(ec.cert.hashed_id_8).c_str());
@@ -222,8 +227,7 @@ std::optional<HashedId8> rotate_at(HttpClient& http, const TrustAnchors& ta, con
     rec.curve = ec.cert.curve;
 
     auto desc = assemble_at_request(rec, std::chrono::system_clock::now());
-    auto req = encode_at_request(desc, ta.aa, ta.ea, ec.cert,
-                                 ec.canonical_kp.private_key.to_vector(),
+    auto req = encode_at_request(desc, ta.aa, ta.ea, ec.cert, ec.ec_kp.private_key.to_vector(),
                                  at_kp->private_key.to_vector());
     if (!req) {
         fprintf(stderr, "[pki-provisioner] ERROR: encode_at_request: %s\n", to_string(req.error()));

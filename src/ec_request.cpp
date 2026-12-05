@@ -62,6 +62,19 @@ bool validate_ec_record(const EcRecord& rec, std::string* err) {
                 "canonical_public_key must be uncompressed (0x04 prefix, correct size for curve)";
         return false;
     }
+    if (rec.verification_public_key.size() != pubkey_len(rec.curve) ||
+        rec.verification_public_key[0] != 0x04) {
+        if (err)
+            *err = "verification_public_key must be uncompressed (0x04 prefix, correct size for "
+                   "curve)";
+        return false;
+    }
+    if (rec.verification_public_key == rec.canonical_public_key) {
+        if (err)
+            *err = "verification_public_key must differ from canonical_public_key (TS 102 941 "
+                   "§6.2.3.2.1)";
+        return false;
+    }
     if (rec.requested_psids.size() != 1 || rec.requested_psids[0].psid != kPsidScr) {
         if (err)
             *err = "EC requested_psids must be exactly {kPsidScr} (TS 103 097 §7.2.2); "
@@ -92,7 +105,7 @@ EcRequestDescription assemble_ec_request(const EcRecord& rec,
 
     EcRequestDescription desc;
     desc.its_id = rec.its_id.empty() ? "v2xpki-its-s" : rec.its_id;
-    desc.verification_key = rec.canonical_public_key;
+    desc.verification_key = rec.verification_public_key;
     desc.psids = rec.requested_psids;
     desc.validity_start = unix_to_tai32(now);
     desc.validity_duration_hours = static_cast<uint16_t>(rec.validity_period_days * 24);
@@ -104,7 +117,8 @@ EcRequestDescription assemble_ec_request(const EcRecord& rec,
 // --- Encoder ---
 
 Result<EcRequestResult> encode_ec_request(const EcRequestDescription& desc, const CertInfo& ea_cert,
-                                          const std::vector<uint8_t>& canonical_private_key) {
+                                          const std::vector<uint8_t>& canonical_private_key,
+                                          const std::vector<uint8_t>& verification_private_key) {
 
     InnerEcRequest_t inner{};
     auto curve = desc.curve;
@@ -165,8 +179,7 @@ Result<EcRequestResult> encode_ec_request(const EcRequestDescription& desc, cons
 
     if (inner_bytes.empty()) return Error::Encode;
 
-    // InnerEcRequestSignedForPop: InnerEcRequest signed with the canonical key.
-    auto pop_signed_bytes = sign::build_self_signed(inner_bytes, canonical_private_key, curve);
+    auto pop_signed_bytes = sign::build_self_signed(inner_bytes, verification_private_key, curve);
     if (pop_signed_bytes.empty()) return Error::Crypto;
 
     // EtsiTs102941Data{enrolmentRequest}: build the COER directly to preserve the PoP signed bytes

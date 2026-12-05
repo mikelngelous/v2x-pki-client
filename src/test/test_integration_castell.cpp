@@ -414,7 +414,8 @@ TEST_F(CastellTest, E2_EcRequestToCastell) {
     }
 
     auto kp = crypto::generate_keypair();
-    ASSERT_TRUE(kp.has_value());
+    auto ec_kp = crypto::generate_keypair();
+    ASSERT_TRUE(kp.has_value() && ec_kp.has_value());
     auto its_id = register_station(kp->public_key.to_vector());
     ASSERT_TRUE(its_id.has_value()) << "station registration failed";
 
@@ -429,18 +430,21 @@ TEST_F(CastellTest, E2_EcRequestToCastell) {
     PkiClient client(cfg);
 
     auto handle = *KeyHandle::from("canonical_integration");
+    auto ec_handle = *KeyHandle::from("canonical_integration-ec");
     client.key_store().store_keypair(handle, *kp);
+    client.key_store().store_keypair(ec_handle, *ec_kp);
 
     auto ea_hid8 = compute_hid8(ea_resp->body);
 
     EcRecord rec;
     rec.canonical_public_key = kp->public_key;
+    rec.verification_public_key = ec_kp->public_key;
     rec.ea_hashed_id_8 = ea_hid8;
     rec.requested_psids = {ec_request_permission()};
     rec.validity_period_days = 30;
     rec.its_id = *its_id;
 
-    auto result = client.request_enrolment_credential(handle, rec);
+    auto result = client.request_enrolment_credential(handle, ec_handle, rec);
     fs::remove_all(tmp);
 
     ASSERT_TRUE(result) << "EC request failed: " << to_string(result.error()) << ", EA said: "
@@ -449,6 +453,7 @@ TEST_F(CastellTest, E2_EcRequestToCastell) {
                                 : "(no decodable reply)");
     EXPECT_GT(result->cert_bytes.size(), 50u);
     EXPECT_EQ(result->issuer_hash_id_8, ea_hid8);
+    EXPECT_TRUE(crypto::same_point(result->public_key.to_vector(), ec_kp->public_key.to_vector()));
     // TS 102 941 Annex B.1: the SSP must be on the issued EC.
     ASSERT_EQ(result->app_permissions.size(), 1u);
     EXPECT_EQ(result->app_permissions[0].psid, kPsidScr);

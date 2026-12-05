@@ -95,7 +95,7 @@ void usage(const char *prog, const Command *cmds, size_t count) {
         << "  --keystore-dir DIR   Key storage directory\n"
         << "  --tlm-cert PATH      TLM cert for ECTL verification\n"
         << "  --out PATH           Output file path\n"
-        << "  --canonical-key ID   Key handle ID for canonical key\n"
+        << "  --canonical-key ID   Key handle ID for canonical key (EC key: ID-ec, AT key: ID-at)\n"
         << "  --canonical-id STR   ITS-S canonical identifier (1-64 bytes, default: v2xpki-its-s)\n"
         << "  --ec-cert PATH       EC cert file for AT request\n"
         << "  --curve NAME         Curve: nist-p256, brainpool-p256r1, brainpool-p384r1\n"

@@ -48,7 +48,9 @@ public:
     // --- PKI operations ---
 
     // Request Enrolment Credential (EC) from EA
-    Result<CertInfo> request_enrolment_credential(const KeyHandle& canonical, const EcRecord& rec);
+    // ec_handle: new verification keypair, already stored.
+    Result<CertInfo> request_enrolment_credential(const KeyHandle& canonical,
+                                                  const KeyHandle& ec_handle, const EcRecord& rec);
 
     // Request Authorization Ticket (AT) from AA.
     // ec_cert must be the real EC cert (with cert_bytes and hashed_id_8).

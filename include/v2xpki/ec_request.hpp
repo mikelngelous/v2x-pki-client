@@ -20,6 +20,8 @@ namespace v2xpki {
 // --- Record ---
 struct EcRecord {
     StaticBytes<kP384PublicKeyLen> canonical_public_key; // uncompressed (65B P-256, 97B P-384)
+    // TS 102 941 §6.2.3.2.1: new for each request.
+    StaticBytes<kP384PublicKeyLen> verification_public_key;
     HashedId8 ea_hashed_id_8; // target EA
     std::vector<PsidSspEntry> requested_psids;
     int64_t validity_period_days = 30;
@@ -53,9 +55,10 @@ struct EcRequestResult {
     StaticBytes<kAesKeyLen> request_aes_key; // symmetric key for response decryption (PSK)
 };
 
-// Returns encoded request + AES key needed for response decryption
+// TS 102 941 §6.2.3.2.1: PoP signed with the verification key, envelope with the canonical.
 Result<EcRequestResult> encode_ec_request(const EcRequestDescription& desc, const CertInfo& ea_cert,
-                                          const std::vector<uint8_t>& canonical_private_key);
+                                          const std::vector<uint8_t>& canonical_private_key,
+                                          const std::vector<uint8_t>& verification_private_key);
 
 // --- Response decoder ---
 struct EcResponse {

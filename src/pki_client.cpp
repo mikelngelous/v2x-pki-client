@@ -1,6 +1,7 @@
 // PkiClient facade implementation.
 
 #include "v2xpki/facade.hpp"
+#include "v2xpki/crypto_ec.hpp"
 #include "v2xpki/plaintext_file_key_store.hpp"
 #include "v2xpki/trust_list.hpp"
 #include "v2xpki/sizes.hpp"
@@ -124,6 +125,7 @@ std::optional<AuthorizationResponseCode> PkiClient::last_authorization_response_
 }
 
 Result<CertInfo> PkiClient::request_enrolment_credential(const KeyHandle& canonical,
+                                                         const KeyHandle& ec_handle,
                                                          const EcRecord& rec) {
     impl_->last_ec_code.reset();
 
@@ -132,12 +134,16 @@ Result<CertInfo> PkiClient::request_enrolment_credential(const KeyHandle& canoni
 
     auto kp = impl_->keystore.load_keypair(canonical);
     if (!kp) return Error::KeyStore;
+    auto ec_kp = impl_->keystore.load_keypair(ec_handle);
+    if (!ec_kp) return Error::KeyStore;
+    if (ec_kp->public_key != rec.verification_public_key) return Error::InvalidArgument;
 
     auto ea_opt = impl_->trust.find_by_hashed_id_8(rec.ea_hashed_id_8);
     if (!ea_opt) return Error::NotFound;
 
     auto desc = assemble_ec_request(rec, std::chrono::system_clock::now());
-    auto req_result = encode_ec_request(desc, *ea_opt, kp->private_key.to_vector());
+    auto req_result = encode_ec_request(desc, *ea_opt, kp->private_key.to_vector(),
+                                        ec_kp->private_key.to_vector());
     if (!req_result) return req_result.error();
 
     const auto* ea = find_ea(impl_->topology, rec.ea_hashed_id_8);
@@ -161,6 +167,9 @@ Result<CertInfo> PkiClient::request_enrolment_credential(const KeyHandle& canoni
 
     auto ec_cert = *ec_resp->certificate;
     ec_cert.label = "ec";
+    if (!crypto::same_point(ec_cert.public_key.to_vector(),
+                            rec.verification_public_key.to_vector()))
+        return Error::Protocol;
     if (!issuer_chain_present(impl_->trust, ec_cert)) return Error::NotFound;
     if (!impl_->trust.validate_chain(ec_cert)) return Error::SignatureInvalid;
     impl_->trust.add_cert(ec_cert);
