@@ -2,6 +2,8 @@
 
 #include <curl/curl.h>
 
+#include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cstring>
 #include <mutex>
@@ -99,13 +101,33 @@ Result<HttpResponse> perform_with_retry(CURL *curl, const HttpClientConfig &cfg)
         }
 
         if (attempt >= cfg.max_retries) break;
-        std::this_thread::sleep_for(cfg.retry_backoff * (1u << attempt));
+        std::chrono::milliseconds wait = cfg.retry_backoff * (1u << attempt);
+        if (auto asked = retry_after(resp)) {
+            if (*asked > cfg.max_retry_after) break;
+            wait = *asked;
+        }
+        std::this_thread::sleep_for(wait);
     }
     // Retries exhausted: return the last response if we got one, else nullopt.
     return resp.status_code != 0 ? Result<HttpResponse>(resp)
                                  : Result<HttpResponse>(Error::Network);
 }
 
+}
+
+std::optional<std::chrono::seconds> retry_after(const HttpResponse &resp) {
+    for (const auto &[name, value] : resp.headers) {
+        if (name.size() != 11) continue;
+        bool match = true;
+        for (size_t i = 0; i < name.size() && match; ++i)
+            match = std::tolower(static_cast<unsigned char>(name[i])) == "retry-after"[i];
+        if (!match) continue;
+        long long secs = 0;
+        auto r = std::from_chars(value.data(), value.data() + value.size(), secs);
+        if (r.ec != std::errc{} || r.ptr != value.data() + value.size() || secs < 0) return {};
+        return std::chrono::seconds{secs};
+    }
+    return {};
 }
 
 struct HttpClient::Impl {

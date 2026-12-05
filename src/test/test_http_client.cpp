@@ -6,9 +6,13 @@
 
 #include "v2xpki/http_client.hpp"
 
+#include "canned_server.hpp"
+
 #include <chrono>
 
 using namespace v2xpki;
+using v2xpki::test::CannedServer;
+using v2xpki::test::too_many_requests;
 
 TEST(HttpClientTest, ConstructDefaultConfig) {
     HttpClientConfig cfg;
@@ -128,4 +132,67 @@ TEST(HttpClientTest, PostCustomContentType) {
     std::vector<uint8_t> body = {0x01};
     auto resp = client.post("http://localhost:1/", body, "application/octet-stream");
     EXPECT_FALSE(resp.has_value());
+}
+
+namespace {
+
+HttpClientConfig local_config(unsigned retries, std::chrono::seconds max_retry_after) {
+    HttpClientConfig cfg;
+    cfg.timeout = std::chrono::seconds{5};
+    cfg.verify_tls = false;
+    cfg.max_retries = retries;
+    cfg.retry_backoff = std::chrono::milliseconds{10};
+    cfg.max_retry_after = max_retry_after;
+    return cfg;
+}
+
+} // namespace
+
+TEST(HttpClientTest, RetryAfterParsesDeltaSecondsInAnyCase) {
+    HttpResponse r{429, {}, {{"retry-after", "7"}}};
+    ASSERT_TRUE(retry_after(r).has_value());
+    EXPECT_EQ(*retry_after(r), std::chrono::seconds{7});
+    r.headers = {{"Retry-After", "0"}};
+    EXPECT_EQ(retry_after(r), std::chrono::seconds{0});
+}
+
+TEST(HttpClientTest, RetryAfterIgnoresDatesAndGarbage) {
+    HttpResponse r{429, {}, {{"Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT"}}};
+    EXPECT_FALSE(retry_after(r).has_value());
+    r.headers = {{"Retry-After", "-3"}};
+    EXPECT_FALSE(retry_after(r).has_value());
+    r.headers = {{"Retry-After", "5s"}};
+    EXPECT_FALSE(retry_after(r).has_value());
+    r.headers = {};
+    EXPECT_FALSE(retry_after(r).has_value());
+}
+
+TEST(HttpClientTest, ShortRetryAfterIsHonouredWithinTheRetryBudget) {
+    CannedServer server(too_many_requests(1));
+    HttpClient client(local_config(2, std::chrono::seconds{5}));
+    auto start = std::chrono::steady_clock::now();
+    auto resp = client.get(server.url());
+    auto elapsed = std::chrono::steady_clock::now() - start;
+    ASSERT_TRUE(resp.has_value());
+    EXPECT_EQ(resp->status_code, 429);
+    EXPECT_EQ(server.hits(), 3);
+    EXPECT_GE(elapsed, std::chrono::seconds{2});
+}
+
+TEST(HttpClientTest, RetryAfterBeyondTheCapEndsTheRetries) {
+    CannedServer server(too_many_requests(60));
+    HttpClient client(local_config(2, std::chrono::seconds{5}));
+    auto resp = client.get(server.url());
+    ASSERT_TRUE(resp.has_value());
+    EXPECT_EQ(resp->status_code, 429);
+    EXPECT_EQ(server.hits(), 1);
+    EXPECT_EQ(retry_after(*resp), std::chrono::seconds{60});
+}
+
+TEST(HttpClientTest, ZeroRetriesReturnsTheFirst429) {
+    CannedServer server(too_many_requests(1));
+    HttpClient client(local_config(0, std::chrono::seconds{5}));
+    auto resp = client.get(server.url());
+    ASSERT_TRUE(resp.has_value());
+    EXPECT_EQ(server.hits(), 1);
 }

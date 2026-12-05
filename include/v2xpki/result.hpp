@@ -18,6 +18,7 @@ enum class Error {
     KeyStore, // keystore read/write failure
     Protocol, // server response_code != 0 / unexpected content
     NoAccessPoint, // CTL lists the authority without a URL
+    RateLimited, // HTTP 429
 };
 
 constexpr const char* to_string(Error e) noexcept {
@@ -34,6 +35,7 @@ constexpr const char* to_string(Error e) noexcept {
         case Error::KeyStore: return "keystore";
         case Error::Protocol: return "protocol";
         case Error::NoAccessPoint: return "no access point";
+        case Error::RateLimited: return "rate limited";
     }
     return "unknown";
 }

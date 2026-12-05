@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "canned_server.hpp"
+
 #include <chrono>
 #include "v2xpki/facade.hpp"
 #include "v2xpki/crypto_ec.hpp"
@@ -126,6 +128,24 @@ TEST_F(FacadeTest, LogReceivesDiscoveryDiagnosticsThroughContext) {
     EXPECT_NE(captured.find("[discover] GET http://localhost:1/gettlmcertificate/0A065E9D1B8D241A"),
               std::string::npos);
     EXPECT_NE(captured.find(to_string(Error::Network)), std::string::npos);
+}
+
+TEST_F(FacadeTest, RateLimitIsReportedWithTheServerRetryAfter) {
+    test::CannedServer server(test::too_many_requests(60));
+    PkiClientConfig cfg;
+    cfg.tlm_url = server.url();
+    cfg.trust_dir = trust_dir_;
+    cfg.keystore_dir = keys_dir_;
+    cfg.timeout = std::chrono::seconds{5};
+    cfg.verify_tls = false;
+    PkiClient client(cfg);
+
+    auto result = client.fetch_trust_anchor();
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error(), Error::RateLimited);
+    EXPECT_EQ(client.last_http_status(), 429);
+    EXPECT_EQ(client.last_retry_after(), std::chrono::seconds{60});
+    EXPECT_EQ(server.hits(), 1);
 }
 
 TEST_F(FacadeTest, FetchByHid8Fail) {

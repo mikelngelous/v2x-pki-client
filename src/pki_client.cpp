@@ -26,6 +26,15 @@ namespace v2xpki {
 
 namespace {
 
+HttpClientConfig http_config(const PkiClientConfig& cfg) {
+    HttpClientConfig h{cfg.ca_bundle_path, cfg.timeout, cfg.verify_tls};
+    h.max_retries = cfg.http_max_retries;
+    h.max_retry_after = cfg.http_max_retry_after;
+    return h;
+}
+
+Error http_error(int status) { return status == 429 ? Error::RateLimited : Error::HttpStatus; }
+
 std::string hid8_to_hex(const HashedId8& hid8) {
     std::ostringstream oss;
     for (auto b : hid8) {
@@ -97,10 +106,26 @@ struct PkiClient::Impl {
     TrustTopology topology;
     std::optional<EnrolmentResponseCode> last_ec_code;
     std::optional<AuthorizationResponseCode> last_at_code;
+    std::optional<int> last_status;
+    std::optional<std::chrono::seconds> last_retry;
+
+    Result<HttpResponse> record(Result<HttpResponse> resp) {
+        last_status.reset();
+        last_retry.reset();
+        if (resp) {
+            last_status = resp->status_code;
+            last_retry = retry_after(*resp);
+        }
+        return resp;
+    }
+    Result<HttpResponse> get(const std::string& url) { return record(http.get(url)); }
+    Result<HttpResponse> post(const std::string& url, const std::vector<uint8_t>& body) {
+        return record(http.post(url, body));
+    }
 
     Impl(const PkiClientConfig& cfg)
         : config(cfg)
-        , http(HttpClientConfig{cfg.ca_bundle_path, cfg.timeout, cfg.verify_tls})
+        , http(http_config(cfg))
         , keystore(cfg.keystore_dir) {
         trust.set_revocation_store(&revocation);
         if (!cfg.trust_dir.empty()) {
@@ -122,6 +147,10 @@ std::optional<EnrolmentResponseCode> PkiClient::last_enrolment_response_code() c
 }
 std::optional<AuthorizationResponseCode> PkiClient::last_authorization_response_code() const {
     return impl_->last_at_code;
+}
+std::optional<int> PkiClient::last_http_status() const { return impl_->last_status; }
+std::optional<std::chrono::seconds> PkiClient::last_retry_after() const {
+    return impl_->last_retry;
 }
 
 Result<CertInfo> PkiClient::request_enrolment_credential(const KeyHandle& canonical,
@@ -148,9 +177,9 @@ Result<CertInfo> PkiClient::request_enrolment_credential(const KeyHandle& canoni
 
     const auto* url = ea_request_url(impl_->topology, rec.ea_hashed_id_8, impl_->config.ea_url);
     if (!url) return Error::NoAccessPoint;
-    auto resp = impl_->http.post(*url, req_result->encoded.to_vector());
+    auto resp = impl_->post(*url, req_result->encoded.to_vector());
     if (!resp) return resp.error();
-    if (resp->status_code != 200) return Error::HttpStatus;
+    if (resp->status_code != 200) return http_error(resp->status_code);
 
     auto ec_resp = decode_ec_response(resp->body, kp->private_key.to_vector(),
                                       req_result->request_aes_key.to_vector(),
@@ -205,9 +234,9 @@ Result<CertInfo> PkiClient::request_authorization_ticket(const KeyHandle& ec_han
 
     const auto* url = aa_request_url(impl_->topology, rec.aa_hashed_id_8, impl_->config.aa_url);
     if (!url) return Error::NoAccessPoint;
-    auto resp = impl_->http.post(*url, req_result->encoded.to_vector());
+    auto resp = impl_->post(*url, req_result->encoded.to_vector());
     if (!resp) return resp.error();
-    if (resp->status_code != 200) return Error::HttpStatus;
+    if (resp->status_code != 200) return http_error(resp->status_code);
 
     auto at_resp = decode_at_response(resp->body, at_kp->private_key.to_vector(),
                                       req_result->request_aes_key.to_vector(),
@@ -230,9 +259,9 @@ Result<CertInfo> PkiClient::request_authorization_ticket(const KeyHandle& ec_han
 }
 
 Result<CertInfo> PkiClient::fetch_trust_anchor() {
-    auto resp = impl_->http.get(impl_->config.tlm_url + "/trustanchor");
+    auto resp = impl_->get(impl_->config.tlm_url + "/trustanchor");
     if (!resp) return resp.error();
-    if (resp->status_code != 200) return Error::HttpStatus;
+    if (resp->status_code != 200) return http_error(resp->status_code);
 
     auto ci = cert::from_coer(resp->body);
     if (ci.cert_bytes.empty()) return Error::Decode;
@@ -242,9 +271,9 @@ Result<CertInfo> PkiClient::fetch_trust_anchor() {
 }
 
 Result<CertInfo> PkiClient::fetch_cert_by_name(const std::string& name) {
-    auto resp = impl_->http.get(impl_->config.tlm_url + "/cert/" + name);
+    auto resp = impl_->get(impl_->config.tlm_url + "/cert/" + name);
     if (!resp) return resp.error();
-    if (resp->status_code != 200) return Error::HttpStatus;
+    if (resp->status_code != 200) return http_error(resp->status_code);
 
     auto ci = cert::from_coer(resp->body);
     if (ci.cert_bytes.empty()) return Error::Decode;
@@ -255,9 +284,9 @@ Result<CertInfo> PkiClient::fetch_cert_by_name(const std::string& name) {
 
 Result<CertInfo> PkiClient::fetch_cert_by_hashed_id_8(const HashedId8& hid8) {
     auto hex = hid8_to_hex(hid8);
-    auto resp = impl_->http.get(impl_->config.tlm_url + "/lookup/" + hex);
+    auto resp = impl_->get(impl_->config.tlm_url + "/lookup/" + hex);
     if (!resp) return resp.error();
-    if (resp->status_code != 200) return Error::HttpStatus;
+    if (resp->status_code != 200) return http_error(resp->status_code);
 
     auto ci = cert::from_coer(resp->body);
     if (ci.cert_bytes.empty()) return Error::Decode;
@@ -275,7 +304,7 @@ Result<TrustTopology> PkiClient::discover_trust() {
     if (!tlm_hid8_hex.empty()) {
         // Canonical: GET /gettlmcertificate/{TLM_HID8}
         log(impl_->config, "[discover] GET ", base_url, "/gettlmcertificate/", tlm_hid8_hex, "\n");
-        auto resp = impl_->http.get(base_url + "/gettlmcertificate/" + tlm_hid8_hex);
+        auto resp = impl_->get(base_url + "/gettlmcertificate/" + tlm_hid8_hex);
         if (!resp) {
             log(impl_->config, "[discover] failed to fetch TLM cert: ", to_string(resp.error()),
                 "\n");
@@ -284,7 +313,7 @@ Result<TrustTopology> PkiClient::discover_trust() {
         if (resp->status_code != 200) {
             log(impl_->config, "[discover] failed to fetch TLM cert (HTTP ", resp->status_code,
                 ")\n");
-            return Error::HttpStatus;
+            return http_error(resp->status_code);
         }
         auto ci = cert::from_coer(resp->body);
         if (ci.cert_bytes.empty()) return Error::Decode;
@@ -293,7 +322,7 @@ Result<TrustTopology> PkiClient::discover_trust() {
     } else {
         // Bootstrap: try /tlm endpoint (testbed shortcut) to get TLM cert
         log(impl_->config, "[discover] no --tlm-hid8, bootstrapping via /tlm\n");
-        auto resp = impl_->http.get(base_url + "/tlm");
+        auto resp = impl_->get(base_url + "/tlm");
         if (!resp) {
             log(impl_->config, "[discover] /tlm failed: ", to_string(resp.error()),
                 ", cannot bootstrap TLM. Provide --tlm-hid8.\n");
@@ -302,7 +331,7 @@ Result<TrustTopology> PkiClient::discover_trust() {
         if (resp->status_code != 200) {
             log(impl_->config, "[discover] /tlm failed (HTTP ", resp->status_code,
                 "), cannot bootstrap TLM. Provide --tlm-hid8.\n");
-            return Error::HttpStatus;
+            return http_error(resp->status_code);
         }
         auto ci = cert::from_coer(resp->body);
         if (ci.cert_bytes.empty()) return Error::Decode;
@@ -316,14 +345,14 @@ Result<TrustTopology> PkiClient::discover_trust() {
 
     // Fetch ECTL via canonical GET /getectl/{TLM_HID8}
     log(impl_->config, "[discover] GET ", base_url, "/getectl/", tlm_hid8_hex, "\n");
-    auto ectl_resp = impl_->http.get(base_url + "/getectl/" + tlm_hid8_hex);
+    auto ectl_resp = impl_->get(base_url + "/getectl/" + tlm_hid8_hex);
     if (!ectl_resp) {
         log(impl_->config, "[discover] ECTL fetch failed: ", to_string(ectl_resp.error()), "\n");
         return ectl_resp.error();
     }
     if (ectl_resp->status_code != 200) {
         log(impl_->config, "[discover] ECTL fetch failed (HTTP ", ectl_resp->status_code, ")\n");
-        return Error::HttpStatus;
+        return http_error(ectl_resp->status_code);
     }
 
     auto ectl_topo = decode_ectl(ectl_resp->body, tlm_cert.public_key.to_vector(),
@@ -410,9 +439,9 @@ Result<CrlContents> PkiClient::fetch_crl(const HashedId8& rca_hid8) {
     auto hex = hid8_hex_upper(rca_hid8);
     auto dc_url = find_dc_url(impl_->topology.dcs, rca_hid8, impl_->config.tlm_url);
 
-    auto resp = impl_->http.get(dc_url + "/getcrl/" + hex);
+    auto resp = impl_->get(dc_url + "/getcrl/" + hex);
     if (!resp) return resp.error();
-    if (resp->status_code != 200) return Error::HttpStatus;
+    if (resp->status_code != 200) return http_error(resp->status_code);
 
     auto rca = impl_->trust.find_by_hashed_id_8(rca_hid8);
     if (!rca) return Error::NotFound;

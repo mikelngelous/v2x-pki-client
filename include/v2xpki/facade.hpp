@@ -33,6 +33,8 @@ struct PkiClientConfig {
     std::string tlm_hid8; // pinned TLM HashedId8 (uppercase hex)
     std::chrono::seconds timeout{30};
     bool verify_tls = true;
+    unsigned http_max_retries = 2;
+    std::chrono::seconds http_max_retry_after{5};
     LogFn log = nullptr; // discovery/rejection diagnostics
     void* log_ctx = nullptr;
 };
@@ -86,6 +88,9 @@ public:
     // Empty when the last request produced no decodable reply.
     std::optional<EnrolmentResponseCode> last_enrolment_response_code() const;
     std::optional<AuthorizationResponseCode> last_authorization_response_code() const;
+
+    std::optional<int> last_http_status() const;
+    std::optional<std::chrono::seconds> last_retry_after() const;
 
 private:
     struct Impl;

@@ -25,7 +25,12 @@ struct HttpClientConfig {
     std::chrono::seconds connect_timeout{10}; // connection-phase timeout
     unsigned max_retries = 2; // extra attempts on transient failures
     std::chrono::milliseconds retry_backoff{500}; // base backoff; doubles each retry (exponential)
+    // A longer Retry-After ends the retries.
+    std::chrono::seconds max_retry_after{5};
 };
+
+// Delta-seconds only.
+std::optional<std::chrono::seconds> retry_after(const HttpResponse& resp);
 
 // Thread-safety: an HttpClient instance is NOT thread-safe — use one per thread.
 // The one-time global libcurl init is synchronised (std::call_once) and safe
