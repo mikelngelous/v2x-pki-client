@@ -83,3 +83,9 @@ std::vector<uint8_t> bytes(const OCTET_STRING_t *os) {
 }
 
 } // namespace v2xpki::octet
+
+namespace v2xpki::integer {
+
+void set(INTEGER_t *i, uint64_t value) { asn_uint642INTEGER(i, value); }
+
+} // namespace v2xpki::integer

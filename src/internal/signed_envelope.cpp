@@ -154,7 +154,7 @@ ToBeSignedData_t *make_unsecured_tbs(const std::vector<uint8_t> &payload_bytes) 
     auto *hdr = asn_calloc<HeaderInfo_t>();
     hdr->psid = kPsidScr;
     auto *gen_time = asn_calloc<Time64_t>();
-    asn_ulong2INTEGER(gen_time, current_generation_time());
+    integer::set(gen_time, current_generation_time());
     hdr->generationTime = gen_time;
     tbs->headerInfo = hdr;
 
@@ -197,7 +197,7 @@ std::vector<uint8_t> build_external_payload(const std::vector<uint8_t> &ext_data
     auto *hdr = asn_calloc<HeaderInfo_t>();
     hdr->psid = kPsidScr;
     auto *gen_time = asn_calloc<Time64_t>();
-    asn_ulong2INTEGER(gen_time, current_generation_time());
+    integer::set(gen_time, current_generation_time());
     hdr->generationTime = gen_time;
     tbs->headerInfo = hdr;
 

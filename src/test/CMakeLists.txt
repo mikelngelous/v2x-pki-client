@@ -115,3 +115,8 @@ add_executable(test_golden_bytes test_golden_bytes.cpp)
 target_link_libraries(test_golden_bytes PRIVATE v2xpki-transport GTest::gtest_main)
 target_include_directories(test_golden_bytes PRIVATE ${PROJECT_SOURCE_DIR}/src)
 gtest_discover_tests(test_golden_bytes TEST_PREFIX pki.)
+
+add_executable(test_time64 test_time64.cpp ${PROJECT_SOURCE_DIR}/src/internal/coer.cpp)
+target_link_libraries(test_time64 PRIVATE v2xpki-codecs GTest::gtest_main)
+target_include_directories(test_time64 PRIVATE ${PROJECT_SOURCE_DIR}/src)
+gtest_discover_tests(test_time64 TEST_PREFIX pki.)

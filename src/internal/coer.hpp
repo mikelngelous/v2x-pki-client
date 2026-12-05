@@ -6,6 +6,7 @@
 #include <vector>
 
 extern "C" {
+#include "INTEGER.h"
 #include "OCTET_STRING.h"
 #include "asn_application.h"
 }
@@ -32,3 +33,9 @@ void set(OCTET_STRING_t *os, const uint8_t *data, size_t len);
 std::vector<uint8_t> bytes(const OCTET_STRING_t *os);
 
 } // namespace v2xpki::octet
+
+namespace v2xpki::integer {
+
+void set(INTEGER_t *i, uint64_t value);
+
+} // namespace v2xpki::integer

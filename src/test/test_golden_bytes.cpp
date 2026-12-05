@@ -142,7 +142,7 @@ static std::vector<uint8_t> build_fixed_tbs_data() {
     auto *hdr = asn_calloc<HeaderInfo_t>();
     hdr->psid = kPsidScr;
     auto *gen_time = asn_calloc<Time64_t>();
-    asn_ulong2INTEGER(gen_time, 5000000000ULL);
+    integer::set(gen_time, 5000000000ULL);
     hdr->generationTime = gen_time;
     tbs.headerInfo = hdr;
 
