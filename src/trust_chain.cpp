@@ -77,19 +77,33 @@ std::optional<CertInfo> TrustChain::find_by_hashed_id_8(const HashedId8& hid8) c
 
 int64_t current_tai_seconds() { return unix_to_tai_seconds(static_cast<int64_t>(time(nullptr))); }
 
+namespace {
+
+struct GrantsPsid {
+    int64_t psid;
+    Ssp ssp;
+    bool operator()(const PsidSspEntry& e) const {
+        return e.psid == psid && (ssp.empty() || e.ssp == ssp);
+    }
+};
+
+struct IssuesPsid {
+    int64_t psid;
+    bool operator()(const IssuePermissionEntry& g) const {
+        return g.all_psids || std::find(g.psids.begin(), g.psids.end(), psid) != g.psids.end();
+    }
+};
+
+} // namespace
+
 bool has_permission(const CertInfo& cert, int64_t psid, const Ssp& ssp) {
     return std::any_of(cert.app_permissions.begin(), cert.app_permissions.end(),
-                       [&](const PsidSspEntry& e) {
-                           return e.psid == psid && (ssp.empty() || e.ssp == ssp);
-                       });
+                       GrantsPsid{psid, ssp});
 }
 
 bool issuer_authorizes_psid(const CertInfo& issuer, int64_t psid) {
     return std::any_of(issuer.cert_issue_permissions.begin(), issuer.cert_issue_permissions.end(),
-                       [&](const IssuePermissionEntry& g) {
-                           return g.all_psids ||
-                                  std::find(g.psids.begin(), g.psids.end(), psid) != g.psids.end();
-                       });
+                       IssuesPsid{psid});
 }
 
 bool TrustChain::validate_chain(const CertInfo& at_cert, int64_t now_tai) const {
@@ -132,6 +146,10 @@ std::vector<CertInfo> TrustChain::get_aas() const { return get_by_prefix("aa_");
 std::vector<CertInfo> TrustChain::get_eas() const { return get_by_prefix("ea_"); }
 std::vector<CertInfo> TrustChain::get_tlms() const { return get_by_prefix("tlm_"); }
 
+static std::vector<uint8_t> issuer_digest(SigHash h, const std::vector<uint8_t>& data) {
+    return h == SigHash::Sha384 ? crypto::hash_sha384(data) : crypto::hash_sha256(data);
+}
+
 bool TrustChain::verify_cert_signature(const CertInfo& cert, const CertInfo& issuer) const {
     auto slen = scalar_len(issuer.curve);
     if (cert.tbs_bytes.empty() || cert.signature_r.size() != slen ||
@@ -139,25 +157,20 @@ bool TrustChain::verify_cert_signature(const CertInfo& cert, const CertInfo& iss
         return false;
     if (issuer.public_key.empty()) return false;
 
-    auto hash = [&](const std::vector<uint8_t>& data) {
-        return cert.issuer_hash == SigHash::Sha384 ? crypto::hash_sha384(data)
-                                                   : crypto::hash_sha256(data);
-    };
-
     // IEEE 1609.2 §5.3.1: e = H( H(COER(toBeSigned)) || H(signerIdentifierInput) )
-    auto tbs_hash = hash(cert.tbs_bytes.to_vector());
+    auto tbs_hash = issuer_digest(cert.issuer_hash, cert.tbs_bytes.to_vector());
     std::vector<uint8_t> signer_input;
     if (cert.is_self_signed)
         signer_input = {}; // self-signed: signerIdentifierInput is empty
     else
         signer_input = issuer.cert_bytes.to_vector(); // issuer cert COER bytes
-    auto signer_hash = hash(signer_input);
+    auto signer_hash = issuer_digest(cert.issuer_hash, signer_input);
 
     std::vector<uint8_t> concat;
     concat.reserve(tbs_hash.size() + signer_hash.size());
     concat.insert(concat.end(), tbs_hash.begin(), tbs_hash.end());
     concat.insert(concat.end(), signer_hash.begin(), signer_hash.end());
-    auto digest = hash(concat);
+    auto digest = issuer_digest(cert.issuer_hash, concat);
 
     Signature sig;
     sig.r = cert.signature_r;

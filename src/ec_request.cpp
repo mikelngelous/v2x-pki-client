@@ -193,8 +193,8 @@ Result<EcRequestResult> encode_ec_request(const EcRequestDescription& desc, cons
     if (outer_signed_bytes.empty()) return Error::Crypto;
 
     /* ECIES to the EA's encryption key, not its verification key (test certs without one fall back
-       to public_key). TS 102 941 §B.2: P1 = SHA-256(recipient cert COER). ECIES is always P-256
-       (NIST or Brainpool), even for P-384 certs.
+       to public_key). P1 = SHA-256(recipient cert COER). ECIES is always P-256 (NIST or Brainpool),
+       even for P-384 certs.
     */
     std::vector<uint8_t> ea_enc_key = ea_cert.encryption_key.empty()
                                           ? ea_cert.public_key.to_vector()
