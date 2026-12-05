@@ -57,6 +57,12 @@ std::optional<Authorities> select_authorities(const TrustTopology& topo);
 const EaInfo* find_ea(const TrustTopology& topo, const HashedId8& hid8);
 const AaInfo* find_aa(const TrustTopology& topo, const HashedId8& hid8);
 
+// TS 102 941 §6.1.2: nullptr if listed without one; `configured` only for unlisted.
+const std::string* ea_request_url(const TrustTopology& topo, const HashedId8& ea_hid8,
+                                  const std::string& configured);
+const std::string* aa_request_url(const TrustTopology& topo, const HashedId8& aa_hid8,
+                                  const std::string& configured);
+
 // Verifies the TLM signature when tlm_pubkey/tlm_cert_coer are given.
 Result<TrustTopology> decode_ectl(const std::vector<uint8_t>& coer,
                                   const std::vector<uint8_t>& tlm_pubkey = {},

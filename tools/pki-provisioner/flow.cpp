@@ -63,8 +63,8 @@ std::optional<TrustAnchors> discover(const std::string& base_url, const std::str
     auto auth = select_authorities(*topo);
     if (!auth) {
         fprintf(stderr,
-                "[pki-provisioner] FATAL: no EA/AA pair under a listed RCA (EA %zu, AA %zu, RCA "
-                "%zu)\n",
+                "[pki-provisioner] FATAL: no reachable EA/AA pair under a listed RCA "
+                "(EA %zu, AA %zu, RCA %zu)\n",
                 topo->eas.size(), topo->aas.size(), topo->rcas.size());
         return std::nullopt;
     }
@@ -73,9 +73,8 @@ std::optional<TrustAnchors> discover(const std::string& base_url, const std::str
     ta.ea = auth->ea.cert;
     ta.aa = auth->aa.cert;
     ta.rca = auth->rca;
-    ta.ec_url = auth->ea.its_access_point.empty() ? (base_url + "/ec-request")
-                                                  : auth->ea.its_access_point;
-    ta.at_url = auth->aa.access_point.empty() ? (base_url + "/at-request") : auth->aa.access_point;
+    ta.ec_url = auth->ea.its_access_point;
+    ta.at_url = auth->aa.access_point;
 
     if (ta.ea.encryption_key.empty() || ta.aa.encryption_key.empty()) {
         fprintf(stderr, "[pki-provisioner] FATAL: EA/AA cert has no encryption key\n");

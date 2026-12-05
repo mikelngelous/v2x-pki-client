@@ -251,7 +251,7 @@ const CertInfo *find_rca(const TrustTopology &topo, const HashedId8 &hid8) {
 
 const AaInfo *find_aa_issued_by(const TrustTopology &topo, const HashedId8 &issuer) {
     for (const auto &aa : topo.aas)
-        if (aa.cert.issuer_hash_id_8 == issuer) return &aa;
+        if (aa.cert.issuer_hash_id_8 == issuer && !aa.access_point.empty()) return &aa;
     return nullptr;
 }
 
@@ -259,6 +259,7 @@ const AaInfo *find_aa_issued_by(const TrustTopology &topo, const HashedId8 &issu
 
 std::optional<Authorities> select_authorities(const TrustTopology &topo) {
     for (const auto &ea : topo.eas) {
+        if (ea.its_access_point.empty()) continue;
         const auto *rca = find_rca(topo, ea.cert.issuer_hash_id_8);
         if (!rca) continue;
         const auto *aa = find_aa_issued_by(topo, ea.cert.issuer_hash_id_8);
@@ -278,6 +279,20 @@ const AaInfo *find_aa(const TrustTopology &topo, const HashedId8 &hid8) {
     for (const auto &aa : topo.aas)
         if (aa.cert.hashed_id_8 == hid8) return &aa;
     return nullptr;
+}
+
+const std::string *ea_request_url(const TrustTopology &topo, const HashedId8 &ea_hid8,
+                                  const std::string &configured) {
+    if (const auto *ea = find_ea(topo, ea_hid8))
+        return ea->its_access_point.empty() ? nullptr : &ea->its_access_point;
+    return configured.empty() ? nullptr : &configured;
+}
+
+const std::string *aa_request_url(const TrustTopology &topo, const HashedId8 &aa_hid8,
+                                  const std::string &configured) {
+    if (const auto *aa = find_aa(topo, aa_hid8))
+        return aa->access_point.empty() ? nullptr : &aa->access_point;
+    return configured.empty() ? nullptr : &configured;
 }
 
 std::string hid8_hex_upper(const HashedId8 &hid8) {

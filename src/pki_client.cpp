@@ -146,10 +146,9 @@ Result<CertInfo> PkiClient::request_enrolment_credential(const KeyHandle& canoni
                                         ec_kp->private_key.to_vector());
     if (!req_result) return req_result.error();
 
-    const auto* ea = find_ea(impl_->topology, rec.ea_hashed_id_8);
-    const std::string& url = ea && !ea->its_access_point.empty() ? ea->its_access_point
-                                                                 : impl_->config.ea_url;
-    auto resp = impl_->http.post(url, req_result->encoded.to_vector());
+    const auto* url = ea_request_url(impl_->topology, rec.ea_hashed_id_8, impl_->config.ea_url);
+    if (!url) return Error::NoAccessPoint;
+    auto resp = impl_->http.post(*url, req_result->encoded.to_vector());
     if (!resp) return resp.error();
     if (resp->status_code != 200) return Error::HttpStatus;
 
@@ -204,10 +203,9 @@ Result<CertInfo> PkiClient::request_authorization_ticket(const KeyHandle& ec_han
                                         at_kp->private_key.to_vector());
     if (!req_result) return req_result.error();
 
-    const auto* aa = find_aa(impl_->topology, rec.aa_hashed_id_8);
-    const std::string& url = aa && !aa->access_point.empty() ? aa->access_point
-                                                             : impl_->config.aa_url;
-    auto resp = impl_->http.post(url, req_result->encoded.to_vector());
+    const auto* url = aa_request_url(impl_->topology, rec.aa_hashed_id_8, impl_->config.aa_url);
+    if (!url) return Error::NoAccessPoint;
+    auto resp = impl_->http.post(*url, req_result->encoded.to_vector());
     if (!resp) return resp.error();
     if (resp->status_code != 200) return Error::HttpStatus;
 

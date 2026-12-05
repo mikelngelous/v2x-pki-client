@@ -179,6 +179,64 @@ TEST_F(SelectAuthoritiesTest, FindEaFindAaByHashedId8) {
     EXPECT_EQ(find_aa(topo, topo.eas[0].cert.hashed_id_8), nullptr);
 }
 
+TEST_F(SelectAuthoritiesTest, SkipsAnEaWithoutAnItsAccessPoint) {
+    ASSERT_TRUE(pool_ok_);
+    TrustTopology topo;
+    topo.rcas = {rca1_, rca2_};
+    topo.eas = {ea_under(rca1_, rca1_kp_, ""), ea_under(rca2_, rca2_kp_, "https://ea2/ec")};
+    topo.aas = {aa_under(rca1_, rca1_kp_, "https://aa1/at"),
+                aa_under(rca2_, rca2_kp_, "https://aa2/at")};
+
+    auto auth = select_authorities(topo);
+    ASSERT_TRUE(auth.has_value());
+    EXPECT_EQ(auth->ea.its_access_point, "https://ea2/ec");
+    EXPECT_EQ(auth->rca.hashed_id_8, rca2_.hashed_id_8);
+}
+
+TEST_F(SelectAuthoritiesTest, SkipsAnAaWithoutAnAccessPoint) {
+    ASSERT_TRUE(pool_ok_);
+    TrustTopology topo;
+    topo.rcas = {rca1_};
+    topo.eas = {ea_under(rca1_, rca1_kp_, "https://ea1/ec")};
+    topo.aas = {aa_under(rca1_, rca1_kp_, "")};
+    EXPECT_FALSE(select_authorities(topo).has_value());
+}
+
+TEST_F(SelectAuthoritiesTest, ListedEaWithoutAccessPointNeverFallsBackToTheConfiguredUrl) {
+    ASSERT_TRUE(pool_ok_);
+    TrustTopology topo;
+    topo.rcas = {rca1_};
+    topo.eas = {ea_under(rca1_, rca1_kp_, "")};
+    const std::string configured = "https://other-ea/ec-request";
+    EXPECT_EQ(ea_request_url(topo, topo.eas[0].cert.hashed_id_8, configured), nullptr);
+}
+
+TEST_F(SelectAuthoritiesTest, ListedAuthorityUsesItsOwnAccessPoint) {
+    ASSERT_TRUE(pool_ok_);
+    TrustTopology topo;
+    topo.rcas = {rca1_};
+    topo.eas = {ea_under(rca1_, rca1_kp_, "https://ea1/ec")};
+    topo.aas = {aa_under(rca1_, rca1_kp_, "https://aa1/at")};
+    const std::string configured = "https://other/x";
+    const auto* ea_url = ea_request_url(topo, topo.eas[0].cert.hashed_id_8, configured);
+    const auto* aa_url = aa_request_url(topo, topo.aas[0].cert.hashed_id_8, configured);
+    ASSERT_NE(ea_url, nullptr);
+    ASSERT_NE(aa_url, nullptr);
+    EXPECT_EQ(*ea_url, "https://ea1/ec");
+    EXPECT_EQ(*aa_url, "https://aa1/at");
+}
+
+TEST_F(SelectAuthoritiesTest, UnlistedAuthorityUsesTheConfiguredUrlOrNothing) {
+    ASSERT_TRUE(pool_ok_);
+    TrustTopology topo;
+    const std::string configured = "https://testbed/ec-request";
+    const auto* url = ea_request_url(topo, rca1_.hashed_id_8, configured);
+    ASSERT_NE(url, nullptr);
+    EXPECT_EQ(*url, configured);
+    EXPECT_EQ(ea_request_url(topo, rca1_.hashed_id_8, std::string()), nullptr);
+    EXPECT_EQ(aa_request_url(topo, rca1_.hashed_id_8, std::string()), nullptr);
+}
+
 namespace {
 
 std::vector<uint8_t> signed_ctl(const CertInfo& rca, const std::vector<uint8_t>& rca_private_key,

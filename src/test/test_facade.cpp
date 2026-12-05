@@ -172,6 +172,34 @@ TEST_F(FacadeTest, EcRequestNoEa) {
     EXPECT_EQ(result.error(), Error::NotFound);
 }
 
+TEST_F(FacadeTest, EcRequestWithoutAnyAccessPointFailsBeforeSending) {
+    PkiClientConfig cfg;
+    cfg.trust_dir = trust_dir_;
+    cfg.keystore_dir = keys_dir_;
+    cfg.timeout = std::chrono::seconds{2};
+    cfg.verify_tls = false;
+    PkiClient client(cfg);
+
+    auto canonical = crypto::generate_keypair();
+    auto ec_kp = crypto::generate_keypair();
+    ASSERT_TRUE(canonical.has_value() && ec_kp.has_value());
+    auto handle = *KeyHandle::from("canonical_nourl");
+    auto ec_handle = *KeyHandle::from("canonical_nourl-ec");
+    client.key_store().store_keypair(handle, *canonical);
+    client.key_store().store_keypair(ec_handle, *ec_kp);
+
+    EcRecord rec;
+    rec.canonical_public_key = canonical->public_key;
+    rec.verification_public_key = ec_kp->public_key;
+    rec.ea_hashed_id_8 = rca_cert_.hashed_id_8;
+    rec.requested_psids = {ec_request_permission()};
+    rec.validity_period_days = 30;
+
+    auto result = client.request_enrolment_credential(handle, ec_handle, rec);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error(), Error::NoAccessPoint);
+}
+
 TEST_F(FacadeTest, EcRequestRejectsAVerificationKeyThatIsNotTheStoredOne) {
     PkiClientConfig cfg;
     cfg.ea_url = "http://localhost:1/ec-request";
