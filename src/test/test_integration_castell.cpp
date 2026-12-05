@@ -35,7 +35,6 @@ extern "C" {
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <sstream>
 
@@ -389,29 +388,9 @@ TEST_F(CastellTest, E1_EaCert) {
 TEST_F(CastellTest, E2_EcRequestToCastell) {
     namespace fs = std::filesystem;
 
-    auto ea_resp = http_.get(std::string(CASTELL_URL) + "/cert/ea");
-    if (!ea_resp || ea_resp->status_code != 200) {
-        GTEST_SKIP() << "cannot fetch EA cert";
-    }
-    if (rca_bytes_.empty()) GTEST_SKIP() << "no RCA cert";
-
     auto tmp = fs::temp_directory_path() / "pki_integration_test";
-    auto trust_dir = tmp / "certs";
     auto keys_dir = tmp / "keys";
-    fs::create_directories(trust_dir);
     fs::create_directories(keys_dir);
-
-    // validate_chain walks EC → EA → RCA, so both must be on disk.
-    {
-        std::ofstream ofs((trust_dir / "ea.cert").string(), std::ios::binary);
-        ofs.write(reinterpret_cast<const char *>(ea_resp->body.data()),
-                  static_cast<std::streamsize>(ea_resp->body.size()));
-    }
-    {
-        std::ofstream ofs((trust_dir / "rca.cert").string(), std::ios::binary);
-        ofs.write(reinterpret_cast<const char *>(rca_bytes_.data()),
-                  static_cast<std::streamsize>(rca_bytes_.size()));
-    }
 
     auto kp = crypto::generate_keypair();
     auto ec_kp = crypto::generate_keypair();
@@ -420,21 +399,25 @@ TEST_F(CastellTest, E2_EcRequestToCastell) {
     ASSERT_TRUE(its_id.has_value()) << "station registration failed";
 
     PkiClientConfig cfg;
-    cfg.ea_url = std::string(CASTELL_URL) + "/ec-request";
     cfg.tlm_url = CASTELL_URL;
-    cfg.trust_dir = trust_dir.string();
+    cfg.tlm_hid8 = TLM_HID8_HEX;
     cfg.keystore_dir = keys_dir.string();
     cfg.timeout = std::chrono::seconds{15};
     cfg.verify_tls = true;
 
     PkiClient client(cfg);
 
+    auto topo = client.discover_trust();
+    ASSERT_TRUE(topo) << "discovery failed: " << to_string(topo.error());
+    ASSERT_TRUE(topo->ctl_complete);
+    auto auth = select_authorities(*topo);
+    ASSERT_TRUE(auth.has_value()) << "no reachable EA/AA in the CTL";
+    const auto ea_hid8 = auth->ea.cert.hashed_id_8;
+
     auto handle = *KeyHandle::from("canonical_integration");
     auto ec_handle = *KeyHandle::from("canonical_integration-ec");
     client.key_store().store_keypair(handle, *kp);
     client.key_store().store_keypair(ec_handle, *ec_kp);
-
-    auto ea_hid8 = compute_hid8(ea_resp->body);
 
     EcRecord rec;
     rec.canonical_public_key = kp->public_key;
