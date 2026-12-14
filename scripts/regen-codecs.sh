@@ -8,7 +8,11 @@ ASN1C_BIN="${ASN1C:-$SUBMOD/asn1c/asn1c}"
 # Pin runtime skeletons to the submodule fork. Without -S, asn1c copies them
 # from its compiled-in SKELETONS_DIR (typically /usr/local/share/asn1c), which
 # may belong to a different asn1c build and emit codecs that fail to compile.
-SKEL_DIR="$SUBMOD/skeletons"
+SKEL_DIR="${ASN1C_SKELETONS:-$SUBMOD/skeletons}"
+if [ "${ASN1C:+set}" != "${ASN1C_SKELETONS:+set}" ]; then
+    echo "ERROR: set ASN1C and ASN1C_SKELETONS together, from the same asn1c build" >&2
+    exit 1
+fi
 OUTDIR="generated"
 
 # Ensure the submodule is initialised.
