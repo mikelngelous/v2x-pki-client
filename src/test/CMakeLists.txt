@@ -120,3 +120,7 @@ add_executable(test_time64 test_time64.cpp ${PROJECT_SOURCE_DIR}/src/internal/co
 target_link_libraries(test_time64 PRIVATE v2xpki-codecs GTest::gtest_main)
 target_include_directories(test_time64 PRIVATE ${PROJECT_SOURCE_DIR}/src)
 gtest_discover_tests(test_time64 TEST_PREFIX pki.)
+
+add_executable(test_oer_extension_skip test_oer_extension_skip.cpp)
+target_link_libraries(test_oer_extension_skip PRIVATE v2xpki-codecs GTest::gtest_main)
+gtest_discover_tests(test_oer_extension_skip TEST_PREFIX pki.)
