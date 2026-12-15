@@ -1,4 +1,4 @@
-// Loopback HTTP/1.1 server answering every connection with one canned response, for tests.
+// Loopback HTTP/1.1 server with canned responses, for tests.
 
 #pragma once
 
@@ -7,16 +7,21 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace v2xpki::test {
 
 class CannedServer {
 public:
     explicit CannedServer(std::string response)
-        : response_(std::move(response)) {
+        : CannedServer(std::vector<std::string>{std::move(response)}) {}
+    explicit CannedServer(std::vector<std::string> responses)
+        : responses_(std::move(responses)) {
         fd_ = socket(AF_INET, SOCK_STREAM, 0);
         int one = 1;
         setsockopt(fd_, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
@@ -49,19 +54,25 @@ private:
             if (c < 0) return;
             char buf[4096];
             (void)recv(c, buf, sizeof(buf), 0);
+            const auto& r = responses_[std::min<size_t>(hits_, responses_.size() - 1)];
             ++hits_;
-            (void)send(c, response_.data(), response_.size(), 0);
+            (void)send(c, r.data(), r.size(), 0);
             close(c);
         }
     }
 
-    std::string response_;
+    std::vector<std::string> responses_;
     int fd_ = -1;
     unsigned short port_ = 0;
     std::atomic<bool> stop_{false};
     std::atomic<int> hits_{0};
     std::thread thread_;
 };
+
+inline std::string ok(const std::vector<uint8_t>& body) {
+    return "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body.size()) +
+           "\r\nConnection: close\r\n\r\n" + std::string(body.begin(), body.end());
+}
 
 inline std::string too_many_requests(int retry_after) {
     return "HTTP/1.1 429 Too Many Requests\r\nRetry-After: " + std::to_string(retry_after) +

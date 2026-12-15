@@ -31,6 +31,7 @@ struct PkiClientConfig {
     std::string trust_dir;
     std::string keystore_dir;
     std::string tlm_hid8; // pinned TLM HashedId8 (uppercase hex)
+    std::string rca_hid8; // TS 102 941 §6.1.2
     std::chrono::seconds timeout{30};
     bool verify_tls = true;
     unsigned http_max_retries = 2;

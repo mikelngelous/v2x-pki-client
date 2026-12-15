@@ -91,6 +91,12 @@ target_include_directories(test_at_request PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(test_at_request PRIVATE v2xpki-facade GTest::gtest_main)
 gtest_discover_tests(test_at_request TEST_PREFIX pki.)
 
+add_executable(test_discovery_pins test_discovery_pins.cpp)
+target_compile_definitions(test_discovery_pins PRIVATE
+    FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+target_link_libraries(test_discovery_pins PRIVATE v2xpki-facade GTest::gtest_main)
+gtest_discover_tests(test_discovery_pins TEST_PREFIX pki.)
+
 add_executable(test_facade test_facade.cpp)
 target_link_libraries(test_facade PRIVATE v2xpki-facade GTest::gtest_main)
 gtest_discover_tests(test_facade TEST_PREFIX pki.)

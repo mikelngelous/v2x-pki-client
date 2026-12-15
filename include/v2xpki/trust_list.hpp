@@ -54,6 +54,7 @@ struct Authorities {
 // TS 102 941 §6.3.6: the chain is built "only based on declared issuer component".
 std::optional<Authorities> select_authorities(const TrustTopology& topo);
 
+const CertInfo* find_rca(const TrustTopology& topo, const HashedId8& hid8);
 const EaInfo* find_ea(const TrustTopology& topo, const HashedId8& hid8);
 const AaInfo* find_aa(const TrustTopology& topo, const HashedId8& hid8);
 

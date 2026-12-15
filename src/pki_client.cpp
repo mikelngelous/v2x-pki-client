@@ -43,9 +43,7 @@ std::string hid8_to_hex(const HashedId8& hid8) {
     return oss.str();
 }
 
-// Find DC URL for a given HID8 from DcInfo list, falling back to base_url.
-std::string find_dc_url(const std::vector<DcInfo>& dcs, const HashedId8& hid8,
-                        const std::string& fallback_url) {
+std::optional<std::string> listed_dc_url(const std::vector<DcInfo>& dcs, const HashedId8& hid8) {
     for (const auto& dc : dcs) {
         for (const auto& served : dc.serves) {
             if (served == hid8) {
@@ -55,7 +53,7 @@ std::string find_dc_url(const std::vector<DcInfo>& dcs, const HashedId8& hid8,
             }
         }
     }
-    return fallback_url;
+    return std::nullopt;
 }
 
 class LogLine {
@@ -299,9 +297,20 @@ Result<TrustTopology> PkiClient::discover_trust() {
     std::string base_url = impl_->config.tlm_url;
     std::string tlm_hid8_hex = impl_->config.tlm_hid8;
 
+    std::optional<HashedId8> tlm_pin;
+    if (!tlm_hid8_hex.empty()) {
+        tlm_pin = parse_hid8_hex(tlm_hid8_hex);
+        if (!tlm_pin) return Error::InvalidArgument;
+    }
+    std::optional<HashedId8> rca_pin;
+    if (!impl_->config.rca_hid8.empty()) {
+        rca_pin = parse_hid8_hex(impl_->config.rca_hid8);
+        if (!rca_pin) return Error::InvalidArgument;
+    }
+
     // Obtain TLM cert and HID8
     CertInfo tlm_cert;
-    if (!tlm_hid8_hex.empty()) {
+    if (tlm_pin) {
         // Canonical: GET /gettlmcertificate/{TLM_HID8}
         log(impl_->config, "[discover] GET ", base_url, "/gettlmcertificate/", tlm_hid8_hex, "\n");
         auto resp = impl_->get(base_url + "/gettlmcertificate/" + tlm_hid8_hex);
@@ -317,6 +326,11 @@ Result<TrustTopology> PkiClient::discover_trust() {
         }
         auto ci = cert::from_coer(resp->body);
         if (ci.cert_bytes.empty()) return Error::Decode;
+        if (ci.hashed_id_8 != *tlm_pin) {
+            log(impl_->config, "[discover] TLM served is ", hid8_hex_upper(ci.hashed_id_8),
+                ", not the pinned ", tlm_hid8_hex, "\n");
+            return Error::Protocol;
+        }
         ci.label = "tlm";
         tlm_cert = ci;
     } else {
@@ -373,14 +387,25 @@ Result<TrustTopology> PkiClient::discover_trust() {
     for (auto& rca : result.rcas)
         impl_->trust.add_cert(rca);
 
+    if (rca_pin && !find_rca(result, *rca_pin)) {
+        log(impl_->config, "[discover] RCA ", impl_->config.rca_hid8, " is not in the ECTL\n");
+        return Error::NotFound;
+    }
+
     // For each RCA, find its DC URL and fetch the RCA CTL
     result.ctl_signature_verified = true; // AND identity; will &= per RCA
     result.ctl_is_full = true;
     result.ctl_next_update = 0;
     result.ctl_expired = false;
     for (auto& rca : result.rcas) {
-        auto dc_url = find_dc_url(result.dcs, rca.hashed_id_8, base_url);
+        if (rca_pin && rca.hashed_id_8 != *rca_pin) continue;
+        auto listed = listed_dc_url(result.dcs, rca.hashed_id_8);
         auto rca_hid8_hex = hid8_hex_upper(rca.hashed_id_8);
+        if (rca_pin && !listed) {
+            log(impl_->config, "[discover] the ECTL lists no DC for RCA ", rca_hid8_hex, "\n");
+            return Error::NotFound;
+        }
+        const std::string& dc_url = listed ? *listed : base_url;
         log(impl_->config, "[discover] GET ", dc_url, "/getctl/", rca_hid8_hex, "\n");
         auto ctl_resp = impl_->http
                             .get(std::string(dc_url).append("/getctl/").append(rca_hid8_hex));
@@ -437,7 +462,9 @@ Result<TrustTopology> PkiClient::discover_trust() {
 
 Result<CrlContents> PkiClient::fetch_crl(const HashedId8& rca_hid8) {
     auto hex = hid8_hex_upper(rca_hid8);
-    auto dc_url = find_dc_url(impl_->topology.dcs, rca_hid8, impl_->config.tlm_url);
+    auto listed = listed_dc_url(impl_->topology.dcs, rca_hid8);
+    if (!listed && !impl_->config.rca_hid8.empty()) return Error::NotFound;
+    const std::string& dc_url = listed ? *listed : impl_->config.tlm_url;
 
     auto resp = impl_->get(dc_url + "/getcrl/" + hex);
     if (!resp) return resp.error();

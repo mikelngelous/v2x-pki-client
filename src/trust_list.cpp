@@ -241,13 +241,13 @@ Result<TrustTopology> decode_rca_ctl(const std::vector<uint8_t> &coer,
     return decode_ctl_common(coer, rca_pubkey, rca_cert_coer, false);
 }
 
-namespace {
-
 const CertInfo *find_rca(const TrustTopology &topo, const HashedId8 &hid8) {
     for (const auto &rca : topo.rcas)
         if (rca.hashed_id_8 == hid8) return &rca;
     return nullptr;
 }
+
+namespace {
 
 const AaInfo *find_aa_issued_by(const TrustTopology &topo, const HashedId8 &issuer) {
     for (const auto &aa : topo.aas)
