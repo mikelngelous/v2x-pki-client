@@ -15,6 +15,14 @@ add_executable(test_key_store test_key_store.cpp)
 target_link_libraries(test_key_store PRIVATE v2xpki-crypto GTest::gtest_main)
 gtest_discover_tests(test_key_store TEST_PREFIX pki.)
 
+if(V2XPKI_BUILD_TOOLS)
+    add_executable(test_key_pem test_key_pem.cpp
+        ${PROJECT_SOURCE_DIR}/tools/pki-provisioner/key_pem.cpp)
+    target_include_directories(test_key_pem PRIVATE ${PROJECT_SOURCE_DIR}/tools)
+    target_link_libraries(test_key_pem PRIVATE v2xpki-crypto GTest::gtest_main)
+    gtest_discover_tests(test_key_pem TEST_PREFIX pki.)
+endif()
+
 add_executable(test_result test_result.cpp)
 target_link_libraries(test_result PRIVATE v2xpki-facade GTest::gtest_main)
 gtest_discover_tests(test_result TEST_PREFIX pki.)

@@ -10,6 +10,10 @@
 #include <openssl/core_names.h>
 #include <openssl/pem.h>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <array>
 #include <cstdio>
 #include <memory>
@@ -24,6 +28,19 @@ struct FileDeleter {
     }
 };
 using FilePtr = std::unique_ptr<FILE, FileDeleter>;
+
+// O_CREAT's mode does not reach a file that already exists, hence the fchmod.
+FilePtr open_owner_only(const std::filesystem::path &path) {
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return nullptr;
+    if (::fchmod(fd, 0600) != 0) {
+        ::close(fd);
+        return nullptr;
+    }
+    FILE *f = ::fdopen(fd, "w");
+    if (!f) ::close(fd);
+    return FilePtr(f);
+}
 
 using ssl::EvpPkeyPtr;
 
@@ -105,8 +122,7 @@ bool PlaintextFileKeyStore::store_keypair(const KeyHandle &handle, const KeyPair
     auto key = build_pkey(kp);
     if (!key) return false;
 
-    auto path = pem_path(handle);
-    FilePtr fp(fopen(path.c_str(), "w"));
+    auto fp = open_owner_only(pem_path(handle));
     if (!fp) return false;
 
     return PEM_write_PrivateKey(fp.get(), key->pkey.get(), nullptr, nullptr, 0, nullptr, nullptr) ==

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include <openssl/bn.h>
@@ -19,10 +20,13 @@
 
 namespace provisioning {
 
-bool atomic_write(const std::string &path, const std::vector<uint8_t> &data) {
+bool atomic_write(const std::string &path, const std::vector<uint8_t> &data, mode_t mode) {
     std::string tmp = path + ".tmp";
-    FILE *f = fopen(tmp.c_str(), "wb");
+    unlink(tmp.c_str());
+    const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode);
+    FILE *f = fd < 0 ? nullptr : fdopen(fd, "wb");
     if (!f) {
+        if (fd >= 0) close(fd);
         fprintf(stderr, "[pki-provisioner] ERROR: cannot open %s: %s\n", tmp.c_str(),
                 strerror(errno));
         return false;
@@ -120,7 +124,7 @@ bool atomic_write_key_pem(const std::string &path, const std::vector<uint8_t> &p
     std::vector<uint8_t> pem_bytes(pem_data, pem_data + pem_len);
     BIO_free(bio);
 
-    return atomic_write(path, pem_bytes);
+    return atomic_write(path, pem_bytes, 0600);
 }
 
 std::string hex8(const v2xpki::HashedId8 &a) {

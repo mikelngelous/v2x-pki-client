@@ -178,3 +178,38 @@ TEST(KeyHandleTest, RejectsOverLength) {
 TEST(KeyHandleTest, AcceptsValidCharset) {
     EXPECT_TRUE(KeyHandle::from("canonical-at_01").has_value());
 }
+
+static std::filesystem::perms mode_of(const std::filesystem::path &p) {
+    return std::filesystem::status(p).permissions() & std::filesystem::perms::all;
+}
+
+TEST(KeyStoreMode, KeysAreOwnerOnly) {
+    auto dir = std::filesystem::temp_directory_path() / "v2xpki_keystore_mode_new";
+    std::filesystem::remove_all(dir);
+    PlaintextFileKeyStore ks(dir);
+    auto kp = generate_keypair();
+    ASSERT_TRUE(kp.has_value());
+
+    ASSERT_TRUE(ks.store_keypair(*KeyHandle::from("k"), *kp));
+    EXPECT_EQ(mode_of(dir / "k.pem"),
+              std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
+    std::filesystem::remove_all(dir);
+}
+
+TEST(KeyStoreMode, OverwriteTightensAWiderKeyFile) {
+    auto dir = std::filesystem::temp_directory_path() / "v2xpki_keystore_mode_wide";
+    std::filesystem::remove_all(dir);
+    PlaintextFileKeyStore ks(dir);
+    auto kp = generate_keypair();
+    ASSERT_TRUE(kp.has_value());
+    ASSERT_TRUE(ks.store_keypair(*KeyHandle::from("k"), *kp));
+    std::filesystem::permissions(dir / "k.pem", std::filesystem::perms::owner_read |
+                                                    std::filesystem::perms::owner_write |
+                                                    std::filesystem::perms::group_read |
+                                                    std::filesystem::perms::others_read);
+
+    ASSERT_TRUE(ks.store_keypair(*KeyHandle::from("k"), *kp));
+    EXPECT_EQ(mode_of(dir / "k.pem"),
+              std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
+    std::filesystem::remove_all(dir);
+}
