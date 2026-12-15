@@ -3,13 +3,17 @@
 
 #include "pki-provisioner/flow.hpp"
 
+#include "v2xpki/crypto_ec.hpp"
 #include "v2xpki/http_client.hpp"
+#include "v2xpki/plaintext_file_key_store.hpp"
 #include "v2xpki/version.hpp"
 
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <sys/stat.h>
 #include <thread>
@@ -24,6 +28,9 @@ static void signal_handler(int) { g_running = 0; }
 struct Config {
     std::string pki_base_url = "https://pki.skyv2x.com";
     std::string tlm_hid8; // empty -> bootstrap TLM via /tlm shortcut
+    std::string rca_hid8;
+    std::string its_id;
+    bool show_canonical_key = false;
     std::string output_dir = "./v3-certs";
     int64_t validity_period_hours = 168;
     double rotation_ratio = 0.8;
@@ -45,6 +52,8 @@ static Config parse_config(int argc, char *argv[]) {
     Config cfg;
     cfg.pki_base_url = env_or("PKI_BASE_URL", cfg.pki_base_url);
     cfg.tlm_hid8 = env_or("TLM_HID8", cfg.tlm_hid8);
+    cfg.rca_hid8 = env_or("RCA_HID8", cfg.rca_hid8);
+    cfg.its_id = env_or("ITS_ID", cfg.its_id);
     cfg.output_dir = env_or("AT_OUTPUT_DIR", cfg.output_dir);
     cfg.dump_dir = env_or("WIRE_DUMP_DIR", cfg.dump_dir);
 
@@ -65,6 +74,12 @@ static Config parse_config(int argc, char *argv[]) {
             cfg.pki_base_url = argv[++i];
         else if (arg == "--tlm-hid8" && i + 1 < argc)
             cfg.tlm_hid8 = argv[++i];
+        else if (arg == "--rca-hid8" && i + 1 < argc)
+            cfg.rca_hid8 = argv[++i];
+        else if (arg == "--its-id" && i + 1 < argc)
+            cfg.its_id = argv[++i];
+        else if (arg == "--show-canonical-key")
+            cfg.show_canonical_key = true;
         else if (arg == "--dump-dir" && i + 1 < argc)
             cfg.dump_dir = argv[++i];
         else if (arg == "--dump-private-keys-insecure")
@@ -90,23 +105,25 @@ static Config parse_config(int argc, char *argv[]) {
         else if (arg == "--help" || arg == "-h") {
             printf("Usage: pki-provisioner [OPTIONS]\n\n"
                    "Options:\n"
-                   "  -u, --url URL           PKI base URL (default: https://pki.skyv2x.com)\n"
-                   "  --tlm-hid8 HEX          Pinned TLM HashedId8 (conformant anchor; without\n"
-                   "                          it the TLM is bootstrapped via the /tlm shortcut)\n"
+                   "  -u, --url URL           CPOC URL (default: https://pki.skyv2x.com)\n"
+                   "  --tlm-hid8 HEX          Pinned TLM (default: /tlm shortcut)\n"
+                   "  --rca-hid8 HEX          Root CA (default: first with an EA/AA)\n"
+                   "  --its-id ID             Canonical id registered with the EA\n"
+                   "  --show-canonical-key    Print the canonical public key (hex) and exit\n"
                    "  -o, --output DIR        Output directory (default: ./v3-certs)\n"
-                   "  --privacy CLASS         Station class, required: with-privacy, no-privacy\n"
-                   "  --validity-hours N      AT validity period in hours (default: 168)\n"
+                   "  --privacy CLASS         Required: with-privacy, no-privacy\n"
+                   "  --validity-hours N      AT validity in hours (default: 168)\n"
                    "  --rotation-ratio R      Rotate at R*validity (default: 0.8)\n"
-                   "  --oneshot               Single rotation then exit\n"
+                   "  --oneshot               One rotation, then exit\n"
                    "  -h, --help              Show this help\n\n"
                    "Environment variables:\n"
-                   "  PKI_BASE_URL, TLM_HID8, STATION_PRIVACY, AT_OUTPUT_DIR, AT_VALIDITY_HOURS,\n"
-                   "  AT_ROTATION_RATIO, EC_VALIDITY_DAYS\n");
+                   "  PKI_BASE_URL, TLM_HID8, RCA_HID8, ITS_ID, STATION_PRIVACY,\n"
+                   "  AT_OUTPUT_DIR, AT_VALIDITY_HOURS, AT_ROTATION_RATIO, EC_VALIDITY_DAYS\n");
             exit(0);
         }
     }
 
-    if (cfg.privacy == StationPrivacy::Unset) {
+    if (cfg.privacy == StationPrivacy::Unset && !cfg.show_canonical_key) {
         fprintf(stderr, "[pki-provisioner] FATAL: --privacy with-privacy|no-privacy is required\n");
         exit(2);
     }
@@ -126,6 +143,26 @@ static Config parse_config(int argc, char *argv[]) {
     return cfg;
 }
 
+// TS 102 941 §6.1.2
+static std::optional<KeyPair> canonical_key(const std::string &output_dir, Curve curve) {
+    PlaintextFileKeyStore store(std::filesystem::path(output_dir) / "keys");
+    const auto handle = *KeyHandle::from("canonical");
+    if (auto kp = store.load_keypair(handle)) return kp;
+    auto kp = crypto::generate_keypair(curve);
+    if (!kp || !store.store_keypair(handle, *kp)) return std::nullopt;
+    return kp;
+}
+
+static std::string to_hex(const uint8_t *data, size_t len) {
+    static const char kDigits[] = "0123456789ABCDEF";
+    std::string out;
+    for (size_t i = 0; i < len; ++i) {
+        out += kDigits[data[i] >> 4];
+        out += kDigits[data[i] & 0x0F];
+    }
+    return out;
+}
+
 static void sleep_interruptible(long seconds) {
     for (long i = 0; i < seconds && g_running; i++)
         std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -134,33 +171,46 @@ static void sleep_interruptible(long seconds) {
 int main(int argc, char *argv[]) {
     Config cfg = parse_config(argc, argv);
 
+    mkdir(cfg.output_dir.c_str(), 0755);
+    auto canonical = canonical_key(cfg.output_dir, cfg.curve);
+    if (!canonical) {
+        fprintf(stderr, "[pki-provisioner] FATAL: cannot load or create the canonical key\n");
+        return 1;
+    }
+    if (cfg.show_canonical_key) {
+        printf("%s\n", to_hex(canonical->public_key.data(), canonical->public_key.size()).c_str());
+        return 0;
+    }
+
     signal(SIGINT, signal_handler);
     signal(SIGTERM, signal_handler);
 
     printf("[pki-provisioner] pki-provisioner starting\n");
-    printf("[pki-provisioner] PKI URL:          %s\n", cfg.pki_base_url.c_str());
+    printf("[pki-provisioner] CPOC URL:         %s\n", cfg.pki_base_url.c_str());
     printf("[pki-provisioner] TLM HID8:         %s\n",
            cfg.tlm_hid8.empty() ? "(bootstrap via /tlm)" : cfg.tlm_hid8.c_str());
+    printf("[pki-provisioner] RCA HID8:         %s\n",
+           cfg.rca_hid8.empty() ? "(first with an EA/AA pair)" : cfg.rca_hid8.c_str());
     printf("[pki-provisioner] Output dir:       %s\n", cfg.output_dir.c_str());
     printf("[pki-provisioner] Validity:         %ldh\n", (long)cfg.validity_period_hours);
     printf("[pki-provisioner] Rotation ratio:   %.2f\n", cfg.rotation_ratio);
     printf("[pki-provisioner] Mode:             %s\n", cfg.oneshot ? "oneshot" : "continuous");
-
-    mkdir(cfg.output_dir.c_str(), 0755);
 
     printf("\n[pki-provisioner] === Trust discovery ===\n");
     provisioning::WireDump dump(cfg.dump_dir, cfg.dump_keys);
     dump.meta("pki_base_url", cfg.pki_base_url);
     dump.meta("client_version", v2xpki::kVersion);
 
-    auto anchors = provisioning::discover(cfg.pki_base_url, cfg.tlm_hid8, cfg.output_dir);
+    auto anchors = provisioning::discover(cfg.pki_base_url, cfg.tlm_hid8, cfg.rca_hid8,
+                                          cfg.output_dir);
     if (!anchors) return 1;
     if (!provisioning::write_anchors(*anchors, cfg.output_dir, dump)) return 1;
 
     HttpClient http(HttpClientConfig{"", std::chrono::seconds{30}, true});
 
     printf("\n[pki-provisioner] === EC Enrollment ===\n");
-    auto ec = provisioning::enrol_ec(http, *anchors, cfg.ec_validity_days, dump, cfg.curve);
+    auto ec = provisioning::enrol_ec(http, *anchors, *canonical, cfg.its_id, cfg.ec_validity_days,
+                                     dump, cfg.curve);
     if (!ec) return 1;
 
     int rotation_count = 0;

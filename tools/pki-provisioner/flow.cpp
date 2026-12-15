@@ -34,15 +34,20 @@ void log_text_body(const std::vector<uint8_t>& body) {
     fprintf(stderr, "[pki-provisioner] Body: %s\n", std::string(body.begin(), body.end()).c_str());
 }
 
+bool is_listed(const std::vector<HashedId8>& list, const HashedId8& hid8) {
+    return std::find(list.begin(), list.end(), hid8) != list.end();
+}
+
 } // namespace
 
 namespace provisioning {
 
-std::optional<TrustAnchors> discover(const std::string& base_url, const std::string& tlm_hid8,
-                                     const std::string& work_dir) {
+std::optional<TrustAnchors> discover(const std::string& cpoc_url, const std::string& tlm_hid8,
+                                     const std::string& rca_hid8, const std::string& work_dir) {
     PkiClientConfig cfg;
-    cfg.tlm_url = base_url;
+    cfg.tlm_url = cpoc_url;
     cfg.tlm_hid8 = tlm_hid8;
+    cfg.rca_hid8 = rca_hid8;
     cfg.keystore_dir = work_dir;
     cfg.timeout = std::chrono::seconds{30};
     cfg.verify_tls = true;
@@ -68,6 +73,19 @@ std::optional<TrustAnchors> discover(const std::string& base_url, const std::str
                 topo->eas.size(), topo->aas.size(), topo->rcas.size());
         return std::nullopt;
     }
+
+    auto crl = client.fetch_crl(auth->rca.hashed_id_8);
+    if (!crl) {
+        fprintf(stderr, "[pki-provisioner] FATAL: CRL of RCA %s: %s\n",
+                hex8(auth->rca.hashed_id_8).c_str(), to_string(crl.error()));
+        return std::nullopt;
+    }
+    if (is_listed(crl->revoked, auth->ea.cert.hashed_id_8) ||
+        is_listed(crl->revoked, auth->aa.cert.hashed_id_8)) {
+        fprintf(stderr, "[pki-provisioner] FATAL: the RCA's CRL revokes the EA or the AA\n");
+        return std::nullopt;
+    }
+    printf("[pki-provisioner] CRL verified (%zu revoked)\n", crl->revoked.size());
 
     TrustAnchors ta;
     ta.ea = auth->ea.cert;
@@ -127,17 +145,18 @@ std::string header_of(const HttpResponse& r, const std::string& name) {
 
 } // namespace
 
-std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int64_t validity_days,
-                                   WireDump& dump, Curve curve) {
-    auto canonical_kp = crypto::generate_keypair(curve);
+std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta,
+                                   const KeyPair& canonical, const std::string& its_id,
+                                   int64_t validity_days, WireDump& dump, Curve curve) {
     auto ec_kp = crypto::generate_keypair(curve);
-    if (!canonical_kp || !ec_kp) {
+    if (!ec_kp) {
         fprintf(stderr, "[pki-provisioner] FATAL: EC keygen failed\n");
         return std::nullopt;
     }
 
     EcRecord rec;
-    rec.canonical_public_key = canonical_kp->public_key;
+    if (!its_id.empty()) rec.its_id = its_id;
+    rec.canonical_public_key = canonical.public_key;
     rec.verification_public_key = ec_kp->public_key;
     rec.ea_hashed_id_8 = ta.ea.hashed_id_8;
     rec.requested_psids = {ec_request_permission()};
@@ -145,7 +164,7 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int
     rec.curve = curve;
 
     auto desc = assemble_ec_request(rec, std::chrono::system_clock::now());
-    auto req = encode_ec_request(desc, ta.ea, canonical_kp->private_key.to_vector(),
+    auto req = encode_ec_request(desc, ta.ea, canonical.private_key.to_vector(),
                                  ec_kp->private_key.to_vector());
     if (!req) {
         fprintf(stderr, "[pki-provisioner] FATAL: encode_ec_request: %s\n", to_string(req.error()));
@@ -171,7 +190,7 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int
 
     dump.record_key("ec_request_aes_key", req->request_aes_key.to_vector(),
                     "AES-128 key of the EC request; the response reuses it as PSK");
-    dump.record_key("canonical_private_key", canonical_kp->private_key.to_vector(),
+    dump.record_key("canonical_private_key", canonical.private_key.to_vector(),
                     "station canonical private key (SEC1 scalar), signs the outer envelope");
     dump.record_key("ec_private_key", ec_kp->private_key.to_vector(),
                     "new verification key certified by the EC (SEC1 scalar), signs the PoP");
@@ -179,7 +198,7 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta, int
                 "outer-encrypted; the inner PDU needs the per-request AES key, not dumped",
                 http_resp->status_code, header_of(*http_resp, "content-type"));
 
-    auto resp = decode_ec_response(http_resp->body, canonical_kp->private_key.to_vector(),
+    auto resp = decode_ec_response(http_resp->body, canonical.private_key.to_vector(),
                                    req->request_aes_key.to_vector(), req->encoded.to_vector(),
                                    ta.ea);
     if (!resp) {
