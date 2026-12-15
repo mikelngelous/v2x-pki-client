@@ -1,10 +1,17 @@
 # v2x-pki-client
 
-A standalone ETSI C-ITS PKI client: TS 102 941 enrolment/authorization,
-IEEE 1609.2 signatures, COER wire.
+[![CI](https://github.com/mikelngelous/v2x-pki-client/actions/workflows/ci.yml/badge.svg)](https://github.com/mikelngelous/v2x-pki-client/actions/workflows/ci.yml)
+[![Live PKI (nightly)](https://github.com/mikelngelous/v2x-pki-client/actions/workflows/ci.yml/badge.svg?event=schedule)](https://github.com/mikelngelous/v2x-pki-client/actions/workflows/ci.yml?query=event%3Aschedule)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![C++17](https://img.shields.io/badge/C%2B%2B-17-blue.svg)](CMakeLists.txt)
 
-NIST P-256 today; Brainpool P-256r1/P-384r1 on the roadmap. The bundled
-`PlaintextFileKeyStore` is DEV ONLY (PKCS#11 is a roadmap target).
+A standalone ETSI C-ITS PKI client. It implements TS 102 941 enrolment and
+authorization, with IEEE 1609.2 signatures and COER on the wire.
+
+NIST P-256 and Brainpool P-256r1 are validated end-to-end against a live CCMS
+testbed. Brainpool P-384r1 is implemented in the crypto and codec layers and has
+an open issue in AT signing/encoding. `PlaintextFileKeyStore` is for development
+only ([SECURITY.md](SECURITY.md)).
 
 ## Build
 
@@ -20,29 +27,32 @@ cmake -B build && cmake --build build -j
 
 | Command | What it does |
 |---|---|
-| `healthz` / `version` / `info` | Endpoint liveness and metadata |
-| `discover` | CCMS trust discovery (TLM → ECTL → CTL) |
-| `fetch-trust` | Fetch RCA / TLM / cert chain |
-| `lookup-cert` | Resolve a certificate by name or HashedId8 |
+| `healthz` / `version` | Query the server's health and version |
+| `info` | Show the client version and supported algorithms |
+| `discover` | Run CCMS trust discovery (TLM → ECTL → CTL) |
+| `fetch-trust` | Fetch the RCA, TLM and MA certificates |
+| `lookup-cert` | Fetch a certificate by HashedId8 |
 | `fetch-ectl` | Fetch the European Certificate Trust List |
-| `verify-hid8` | Verify HashedId8 against a cached cert |
-| `enrol` | Enrolment Credential (EC) request |
-| `request-at` | Authorization Ticket (AT) request |
+| `fetch-crl` | Fetch and verify a Root CA's CRL |
+| `verify-hid8` | Compute the HashedId8 of a local certificate |
+| `enrol` | Request an Enrolment Credential (EC) |
+| `request-at` | Request an Authorization Ticket (AT) |
 
 `pki-provisioner` fetches trust, enrols an EC and rotates ATs to disk for V2X
 stacks that consume per-station credentials as files.
 
 ## Library
 
-Four static libraries, namespace `v2xpki::`, linkable from CMake:
+Four static libraries in namespace `v2xpki::`:
 
-- `v2xpki-codecs` — ASN.1 codecs (IEEE 1609.2 + TS 102 941)
-- `v2xpki-crypto` — ECDSA, ECIES, key storage
-- `v2xpki-transport` — HTTP client + trust chain validation
-- `v2xpki-facade` — high-level enrolment/authorization API
+| Target | Contents |
+|---|---|
+| `v2xpki-codecs` | ASN.1 codecs (IEEE 1609.2 + TS 102 941) |
+| `v2xpki-crypto` | ECDSA, ECIES, key storage |
+| `v2xpki-transport` | HTTP client + trust chain validation |
+| `v2xpki-facade` | High-level enrolment/authorization API |
 
-`v2xpki::facade` is the only target a consumer needs; CMake resolves the rest. The same
-target name works whether the library is installed or vendored:
+Consumers link only `v2xpki::facade`, installed or vendored:
 
 ```cmake
 # installed
@@ -54,15 +64,15 @@ add_subdirectory(third_party/v2x-pki-client)
 target_link_libraries(my_app PRIVATE v2xpki::facade)
 ```
 
-As a subproject, `V2XPKI_BUILD_TESTS` and `V2XPKI_BUILD_TOOLS` default to OFF, so only the
-four libraries are built. `generated/` is not versioned: run `scripts/regen-codecs.sh` (or
-call it from your configure step) before the first build.
+As a subproject, `V2XPKI_BUILD_TESTS` and `V2XPKI_BUILD_TOOLS` default to OFF.
+`generated/` is not versioned. Run `scripts/regen-codecs.sh` before the first build, or
+from your configure step.
 
 ## Dependencies
 
-- OpenSSL ≥ 3.0.13
-- libcurl ≥ 7.80
-- CMake ≥ 3.16
+- OpenSSL >= 3.0.13
+- libcurl >= 7.80
+- CMake >= 3.16
 - C++17 compiler
 
 ## License
