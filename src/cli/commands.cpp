@@ -199,14 +199,19 @@ int cmd_verify_hid8(const Args &a) {
     return 0;
 }
 
+static const std::string &cpoc_url(const Args &a) {
+    return a.cpoc_url.empty() ? a.pki_url : a.cpoc_url;
+}
+
 int cmd_fetch_ectl(const Args &a) {
-    if (a.pki_url.empty()) {
-        std::cerr << "error: --pki-url required\n";
+    const auto &base = cpoc_url(a);
+    if (base.empty()) {
+        std::cerr << "error: --cpoc-url or --pki-url required\n";
         return 1;
     }
 
-    std::string ectl_url = a.tlm_hid8.empty() ? (a.pki_url + "/getectl")
-                                              : (a.pki_url + "/getectl/" + a.tlm_hid8);
+    std::string ectl_url = a.tlm_hid8.empty() ? (base + "/getectl")
+                                              : (base + "/getectl/" + a.tlm_hid8);
 
     HttpClient http(HttpClientConfig{"", 15s, true});
     auto resp = http.get(ectl_url);
@@ -275,8 +280,8 @@ int cmd_fetch_ectl(const Args &a) {
 static void log_to_stderr(void *, std::string_view m) { std::cerr << m; }
 
 int cmd_discover(const Args &a) {
-    if (a.pki_url.empty()) {
-        std::cerr << "error: --pki-url required\n";
+    if (cpoc_url(a).empty()) {
+        std::cerr << "error: --cpoc-url or --pki-url required\n";
         return 1;
     }
 
@@ -285,8 +290,9 @@ int cmd_discover(const Args &a) {
     fs::create_directories(ks_dir);
 
     PkiClientConfig cfg;
-    cfg.tlm_url = a.pki_url;
+    cfg.tlm_url = cpoc_url(a);
     cfg.tlm_hid8 = a.tlm_hid8;
+    cfg.rca_hid8 = a.rca_hid8;
     cfg.keystore_dir = ks_dir;
     cfg.timeout = 15s;
     cfg.verify_tls = true;
@@ -386,6 +392,62 @@ int cmd_discover(const Args &a) {
                   << (topo->ctl_signature_verified ? "VERIFIED" : "not verified") << "\n";
     }
 
+    return 0;
+}
+
+int cmd_fetch_crl(const Args &a) {
+    if (cpoc_url(a).empty() || a.rca_hid8.empty()) {
+        std::cerr << "error: --cpoc-url (or --pki-url) and --rca-hid8 required\n";
+        return 1;
+    }
+    auto rca = parse_hid8_hex(a.rca_hid8);
+    if (!rca) {
+        std::cerr << "error: --rca-hid8 must be 16 hex digits\n";
+        return 1;
+    }
+
+    namespace fs = std::filesystem;
+    std::string ks_dir = a.keystore_dir.empty() ? "/tmp/pki-discover" : a.keystore_dir;
+    fs::create_directories(ks_dir);
+
+    PkiClientConfig cfg;
+    cfg.tlm_url = cpoc_url(a);
+    cfg.tlm_hid8 = a.tlm_hid8;
+    cfg.rca_hid8 = a.rca_hid8;
+    cfg.keystore_dir = ks_dir;
+    cfg.timeout = 15s;
+    cfg.verify_tls = true;
+    cfg.log = log_to_stderr;
+
+    PkiClient client(cfg);
+    auto topo = client.discover_trust();
+    if (!topo) {
+        std::cerr << "error: trust discovery failed: " << to_string(topo.error()) << "\n";
+        return 1;
+    }
+    auto crl = client.fetch_crl(*rca);
+    if (!crl) {
+        std::cerr << "error: CRL failed: " << to_string(crl.error()) << "\n";
+        return 1;
+    }
+
+    if (a.json) {
+        std::cout << "{\"status\":\"ok\",\"issuer\":\"" << hid8_hex_upper(crl->issuer_hid8)
+                  << "\",\"this_update\":" << crl->this_update
+                  << ",\"next_update\":" << crl->next_update << ",\"revoked\":[";
+        for (size_t i = 0; i < crl->revoked.size(); ++i) {
+            if (i > 0) std::cout << ",";
+            std::cout << "\"" << hid8_hex_upper(crl->revoked[i]) << "\"";
+        }
+        std::cout << "]}\n";
+    } else {
+        std::cout << "CRL of " << hid8_hex_upper(crl->issuer_hid8) << " (signature verified)\n"
+                  << "  thisUpdate: " << crl->this_update << " (Time32)\n"
+                  << "  nextUpdate: " << crl->next_update << " (Time32)\n"
+                  << "  Revoked:    " << crl->revoked.size() << "\n";
+        for (const auto &h : crl->revoked)
+            std::cout << "    " << hid8_hex_upper(h) << "\n";
+    }
     return 0;
 }
 

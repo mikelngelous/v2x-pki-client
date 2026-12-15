@@ -9,6 +9,7 @@ namespace v2xpki::cli {
 struct Args {
     std::string command;
     std::string pki_url;
+    std::string cpoc_url;
     std::string out_dir;
     std::string hid8;
     std::string cert_path;
@@ -18,6 +19,7 @@ struct Args {
     std::string ec_cert;
     std::string tlm_cert;
     std::string tlm_hid8;
+    std::string rca_hid8;
     std::string out;
     std::string canonical_key;
     std::string canonical_id;

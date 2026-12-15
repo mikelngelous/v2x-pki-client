@@ -27,6 +27,12 @@ Args parse_args(int argc, char **argv) {
         if (arg == "--pki-url") {
             a.pki_url = val;
             ++i;
+        } else if (arg == "--cpoc-url") {
+            a.cpoc_url = val;
+            ++i;
+        } else if (arg == "--rca-hid8") {
+            a.rca_hid8 = val;
+            ++i;
         } else if (arg == "--out-dir") {
             a.out_dir = val;
             ++i;
@@ -88,10 +94,12 @@ void usage(const char *prog, const Command *cmds, size_t count) {
     std::cerr
         << "\nCommon options:\n"
         << "  --pki-url URL        Base URL of PKI server\n"
+        << "  --cpoc-url URL       CPOC serving the TLM and ECTL (default: --pki-url)\n"
         << "  --json               Machine-readable JSON output\n"
         << "  --out-dir DIR        Output directory for certs\n"
         << "  --hid8 HEX           HashedId8 in hex (16 chars)\n"
         << "  --tlm-hid8 HEX       Pinned TLM HashedId8 (hex uppercase)\n"
+        << "  --rca-hid8 HEX       Root CA to follow (its CTL and CRL, from its DC in the ECTL)\n"
         << "  --cert-path PATH     Path to cert file (COER)\n"
         << "  --ea-url URL         EA POST endpoint\n"
         << "  --aa-url URL         AA POST endpoint\n"
