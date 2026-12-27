@@ -51,7 +51,7 @@ jobs:
             src/*.cpp src/cli/*.cpp src/cli/*.hpp \
             src/internal/*.cpp src/internal/*.hpp \
             src/test/*.cpp include/v2xpki/*.hpp \
-            tools/pki-provisioner/*.cpp tools/pki-provisioner/*.hpp
+            tools/pki-provisioner/*.cpp tools/pki-provisioner/*.hpp examples/*.cpp
 
       - name: clang-tidy check
         run: |
@@ -60,7 +60,7 @@ jobs:
             -DCMAKE_PREFIX_PATH=$HOME/openssl \
             -DOPENSSL_ROOT_DIR=$HOME/openssl
           clang-tidy-14 --extra-arg=-std=c++17 -p build --warnings-as-errors='*' \
-            src/*.cpp src/cli/*.cpp src/internal/*.cpp tools/pki-provisioner/*.cpp
+            src/*.cpp src/cli/*.cpp src/internal/*.cpp tools/pki-provisioner/*.cpp examples/*.cpp
 
   build-test:
     runs-on: ubuntu-24.04

@@ -21,9 +21,9 @@ CI runs both tools with `--warnings-as-errors` on the file list in `.github/work
 
 ```bash
 clang-format --dry-run --Werror src/*.cpp src/cli/*.{cpp,hpp} src/internal/*.{cpp,hpp} \
-  src/test/*.cpp include/v2xpki/*.hpp tools/pki-provisioner/*.{cpp,hpp}
+  src/test/*.cpp include/v2xpki/*.hpp tools/pki-provisioner/*.{cpp,hpp} examples/*.cpp
 clang-tidy --extra-arg=-std=c++17 -p build --warnings-as-errors='*' \
-  src/*.cpp src/cli/*.cpp src/internal/*.cpp tools/pki-provisioner/*.cpp
+  src/*.cpp src/cli/*.cpp src/internal/*.cpp tools/pki-provisioner/*.cpp examples/*.cpp
 ```
 
 ## Conventions
