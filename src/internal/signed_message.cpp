@@ -9,6 +9,7 @@
 #include <algorithm>
 
 extern "C" {
+#include "HashAlgorithm.h"
 #include "Ieee1609Dot2Data.h"
 #include "Ieee1609Dot2Content.h"
 #include "SignedData.h"
@@ -26,6 +27,16 @@ extern "C" {
 
 namespace v2xpki::signed_msg {
 
+namespace {
+
+// C-ITS CP Release 3.0 §6.1.4.1, Table 6
+bool hash_matches_curve(HashAlgorithm_t hash_id, Curve curve) {
+    const bool sha384 = curve == Curve::BrainpoolP384r1 || curve == Curve::NistP384;
+    return hash_id == (sha384 ? HashAlgorithm_sha384 : HashAlgorithm_sha256);
+}
+
+} // namespace
+
 std::optional<SignedMessage> unwrap(const std::vector<uint8_t> &coer) {
     auto outer = asn_decode_fallback<Ieee1609Dot2Data_t>(asn_DEF_Ieee1609Dot2Data, coer.data(),
                                                          coer.size());
@@ -37,6 +48,10 @@ std::optional<SignedMessage> unwrap(const std::vector<uint8_t> &coer) {
 
     auto *sd = outer->content->choice.signedData;
     if (!sd || !sd->tbsData || !sd->tbsData->payload) {
+        return std::nullopt;
+    }
+    // IEEE 1609.2a-2017 §6.3.5
+    if (sd->hashId != HashAlgorithm_sha256 && sd->hashId != HashAlgorithm_sha384) {
         return std::nullopt;
     }
 
@@ -57,6 +72,7 @@ std::optional<SignedMessage> unwrap(const std::vector<uint8_t> &coer) {
     // Signature r, s — detect curve from signature variant
     point::SigRS rs;
     if (point::extract_sig(sd->signature, rs)) {
+        if (!hash_matches_curve(sd->hashId, rs.curve)) return std::nullopt;
         result.sig_r = std::move(rs.r);
         result.sig_s = std::move(rs.s);
         result.sig_curve = rs.curve;
