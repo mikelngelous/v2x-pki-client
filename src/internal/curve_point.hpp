@@ -36,4 +36,7 @@ struct SigRS {
 };
 bool extract_sig(const Signature_t *sig, SigRS &out);
 
+// C-ITS CP Release 3.0 §6.1.4.1, Table 6
+SigHash hash_for(Curve curve);
+
 } // namespace v2xpki::point

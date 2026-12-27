@@ -97,7 +97,10 @@ CertInfo from_struct(const struct CertificateBase *cert, const std::vector<uint8
     if (cert->issuer) {
         if (cert->issuer->present == IssuerIdentifier_PR_self) {
             ci.is_self_signed = true;
-            if (cert->issuer->choice.self == HashAlgorithm_sha384) ci.issuer_hash = SigHash::Sha384;
+            const auto self = cert->issuer->choice.self;
+            // IEEE 1609.2-2016 §5.2.5
+            if (self != HashAlgorithm_sha256 && self != HashAlgorithm_sha384) ci.cert_bytes.clear();
+            if (self == HashAlgorithm_sha384) ci.issuer_hash = SigHash::Sha384;
         } else if (cert->issuer->present == IssuerIdentifier_PR_sha256AndDigest) {
             ci.is_self_signed = false;
             auto issuer_bytes = octet::bytes(&cert->issuer->choice.sha256AndDigest);
@@ -149,6 +152,8 @@ CertInfo from_struct(const struct CertificateBase *cert, const std::vector<uint8
     }
 
     // Encryption key — handle both NIST and Brainpool P-256 ECIES
+    if (ci.is_self_signed && ci.issuer_hash != point::hash_for(ci.curve)) ci.cert_bytes.clear();
+
     if (cert->toBeSigned && cert->toBeSigned->encryptionKey &&
         cert->toBeSigned->encryptionKey->publicKey) {
         auto *bpek = cert->toBeSigned->encryptionKey->publicKey;

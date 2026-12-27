@@ -29,10 +29,9 @@ namespace v2xpki::signed_msg {
 
 namespace {
 
-// C-ITS CP Release 3.0 §6.1.4.1, Table 6
 bool hash_matches_curve(HashAlgorithm_t hash_id, Curve curve) {
-    const bool sha384 = curve == Curve::BrainpoolP384r1 || curve == Curve::NistP384;
-    return hash_id == (sha384 ? HashAlgorithm_sha384 : HashAlgorithm_sha256);
+    return hash_id == (point::hash_for(curve) == SigHash::Sha384 ? HashAlgorithm_sha384
+                                                                 : HashAlgorithm_sha256);
 }
 
 } // namespace

@@ -205,4 +205,9 @@ bool extract_sig(const Signature_t *sig, SigRS &out) {
     return false;
 }
 
+SigHash hash_for(Curve curve) {
+    return curve == Curve::BrainpoolP384r1 || curve == Curve::NistP384 ? SigHash::Sha384
+                                                                       : SigHash::Sha256;
+}
+
 } // namespace v2xpki::point
