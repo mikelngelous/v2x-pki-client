@@ -282,3 +282,29 @@ TEST(HttpClientTest, APostDoesNotFollowARedirect) {
     EXPECT_EQ(resp->status_code, 302);
     EXPECT_EQ(target.hits(), 0);
 }
+
+TEST(HttpClientTest, AnUnsupportedSchemeIsRefusedWithoutBeingFetched) {
+    CannedServer target(test::ok({0x01}));
+    const auto port = target.url().substr(0, target.url().rfind('/'));
+    HttpClient client(local_config(0, std::chrono::seconds{5}));
+
+    auto gopher = client.get("gopher" + port.substr(4) + "/_x");
+    ASSERT_FALSE(gopher.has_value());
+    EXPECT_EQ(gopher.error(), Error::UnsupportedScheme);
+    EXPECT_EQ(target.hits(), 0);
+
+    auto file = client.get("file:///etc/hostname");
+    ASSERT_FALSE(file.has_value());
+    EXPECT_EQ(file.error(), Error::UnsupportedScheme);
+}
+
+TEST(HttpClientTest, ARedirectToAnotherProtocolIsNotFollowed) {
+    CannedServer target(test::ok({0x01}));
+    const auto port = target.url().substr(0, target.url().rfind('/'));
+    CannedServer server(redirect_to("ftp" + port.substr(4) + "/x"));
+    HttpClient client(local_config(0, std::chrono::seconds{5}));
+    auto resp = client.get(server.url());
+    ASSERT_FALSE(resp.has_value());
+    EXPECT_EQ(resp.error(), Error::UnsupportedScheme);
+    EXPECT_EQ(target.hits(), 0);
+}
