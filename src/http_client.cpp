@@ -32,9 +32,22 @@ size_t write_callback(char *ptr, size_t size, size_t nmemb, void *userdata) {
     return total;
 }
 
+struct HeaderSink {
+    std::map<std::string, std::string> *headers;
+    std::size_t max_bytes;
+    std::size_t used;
+    bool overflow;
+};
+
 size_t header_callback(char *ptr, size_t size, size_t nmemb, void *userdata) {
-    auto *headers = static_cast<std::map<std::string, std::string> *>(userdata);
+    auto *sink = static_cast<HeaderSink *>(userdata);
     size_t total = size * nmemb;
+    if (total > sink->max_bytes - sink->used) {
+        sink->overflow = true;
+        return 0;
+    }
+    sink->used += total;
+    auto *headers = sink->headers;
     std::string line(ptr, total);
 
     auto colon = line.find(':');
@@ -110,11 +123,13 @@ Result<HttpResponse> perform_with_retry(CURL *curl, const HttpClientConfig &cfg)
         resp.headers.clear();
         resp.status_code = 0;
         BodySink sink{&resp.body, cfg.max_response_bytes, false};
+        HeaderSink header_sink{&resp.headers, cfg.max_header_bytes, 0, false};
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
-        curl_easy_setopt(curl, CURLOPT_HEADERDATA, &resp.headers);
+        curl_easy_setopt(curl, CURLOPT_HEADERDATA, &header_sink);
 
         CURLcode res = curl_easy_perform(curl);
-        if (sink.overflow || res == CURLE_FILESIZE_EXCEEDED) return Error::ResponseTooLarge;
+        const bool too_large = sink.overflow || header_sink.overflow;
+        if (too_large || res == CURLE_FILESIZE_EXCEEDED) return Error::ResponseTooLarge;
         if (res == CURLE_UNSUPPORTED_PROTOCOL) return Error::UnsupportedScheme;
         if (res == CURLE_OK) {
             long code = 0;
