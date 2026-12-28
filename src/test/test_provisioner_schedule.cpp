@@ -5,6 +5,7 @@
 #include "pki-provisioner/schedule.hpp"
 
 #include <chrono>
+#include <cstdint>
 
 using provisioning::retry_wait;
 using provisioning::rotation_wait;
@@ -38,4 +39,27 @@ TEST(ProvisionerSchedule, RotationSpreadsOutButIsNeverLate) {
     EXPECT_LE(rotation_wait(hours{168}, 0.8, kHighest), latest);
     EXPECT_GE(rotation_wait(hours{168}, 0.8, kHighest), latest * 3 / 4);
     EXPECT_LT(rotation_wait(hours{168}, 0.8, kMiddle), latest);
+}
+
+constexpr int64_t kNowTai = 600000000;
+
+TEST(ProvisionerSchedule, RotationCountsFromTheIssuedStart) {
+    const auto start = static_cast<uint32_t>(kNowTai);
+    EXPECT_EQ(provisioning::until_rotation(start, hours{168}, 0.8, kLowest, kNowTai),
+              seconds{static_cast<long long>(168 * 3600 * 0.8)});
+    EXPECT_EQ(provisioning::until_rotation(start - 36000, hours{168}, 0.8, kLowest, kNowTai),
+              seconds{static_cast<long long>(168 * 3600 * 0.8) - 36000});
+}
+
+TEST(ProvisionerSchedule, RotationFollowsTheIssuedValidity) {
+    const auto start = static_cast<uint32_t>(kNowTai);
+    EXPECT_EQ(provisioning::until_rotation(start, hours{24}, 0.8, kLowest, kNowTai),
+              seconds{static_cast<long long>(24 * 3600 * 0.8)});
+}
+
+TEST(ProvisionerSchedule, AnAtIssuedAtItsRotationPointIsNotScheduled) {
+    const auto start = static_cast<uint32_t>(kNowTai - 24 * 3600);
+    EXPECT_FALSE(provisioning::until_rotation(start, hours{24}, 0.8, kLowest, kNowTai));
+    const auto almost = static_cast<uint32_t>(kNowTai - static_cast<int64_t>(24 * 3600 * 0.8) + 30);
+    EXPECT_FALSE(provisioning::until_rotation(almost, hours{24}, 0.8, kLowest, kNowTai));
 }

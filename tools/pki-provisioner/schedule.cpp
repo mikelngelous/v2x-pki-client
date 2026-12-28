@@ -23,4 +23,14 @@ std::chrono::seconds rotation_wait(std::chrono::seconds at_validity, double rati
     return std::chrono::seconds{static_cast<long long>(latest * (1.0 - 0.25 * u))};
 }
 
+std::optional<std::chrono::seconds> until_rotation(uint32_t start_tai,
+                                                   std::chrono::seconds validity, double ratio,
+                                                   double u, int64_t now_tai) {
+    const int64_t point = static_cast<int64_t>(start_tai) +
+                          rotation_wait(validity, ratio, u).count();
+    const std::chrono::seconds left{point - now_tai};
+    if (left < kFirstRetry) return std::nullopt;
+    return left;
+}
+
 } // namespace provisioning

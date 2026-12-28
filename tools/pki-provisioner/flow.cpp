@@ -226,10 +226,10 @@ std::optional<EnrolledEc> enrol_ec(HttpClient& http, const TrustAnchors& ta,
     return ec;
 }
 
-std::optional<HashedId8> rotate_at(HttpClient& http, const TrustAnchors& ta, const EnrolledEc& ec,
-                                   const std::vector<int64_t>& psids, int64_t validity_hours,
-                                   StationPrivacy privacy, const std::string& output_dir,
-                                   WireDump& dump) {
+std::optional<CertInfo> rotate_at(HttpClient& http, const TrustAnchors& ta, const EnrolledEc& ec,
+                                  const std::vector<int64_t>& psids, int64_t validity_hours,
+                                  StationPrivacy privacy, const std::string& output_dir,
+                                  WireDump& dump) {
     auto at_kp = crypto::generate_keypair(ec.cert.curve);
     if (!at_kp) {
         fprintf(stderr, "[pki-provisioner] ERROR: AT keygen failed\n");
@@ -324,7 +324,7 @@ std::optional<HashedId8> rotate_at(HttpClient& http, const TrustAnchors& ta, con
            hex8(hid8).c_str());
     printf("[pki-provisioner] Wrote AT.coer (%zuB) + AT.key (PEM SEC1)\n",
            resp->certificate->cert_bytes.size());
-    return hid8;
+    return resp->certificate;
 }
 
 } // namespace provisioning

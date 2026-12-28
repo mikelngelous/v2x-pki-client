@@ -7,12 +7,14 @@
 #include "v2xpki/crypto_ec.hpp"
 #include "v2xpki/http_client.hpp"
 #include "v2xpki/plaintext_file_key_store.hpp"
+#include "v2xpki/sizes.hpp"
 #include "v2xpki/version.hpp"
 
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <optional>
 #include <random>
@@ -224,11 +226,10 @@ int main(int argc, char *argv[]) {
         rotation_count++;
         printf("\n[pki-provisioner] === AT Rotation #%d ===\n", rotation_count);
 
-        auto hid8 = provisioning::rotate_at(http, *anchors, *ec, cfg.psids,
-                                            cfg.validity_period_hours, cfg.privacy, cfg.output_dir,
-                                            dump);
-        if (hid8) dump.flush();
-        if (!hid8) {
+        auto at = provisioning::rotate_at(http, *anchors, *ec, cfg.psids, cfg.validity_period_hours,
+                                          cfg.privacy, cfg.output_dir, dump);
+        if (at) dump.flush();
+        if (!at) {
             if (cfg.oneshot) return 1;
             const auto wait = provisioning::retry_wait(++failures, draw(rng));
             fprintf(stderr, "[pki-provisioner] rotation failed, retrying in %llds\n",
@@ -236,19 +237,32 @@ int main(int argc, char *argv[]) {
             sleep_interruptible(static_cast<long>(wait.count()));
             continue;
         }
-        failures = 0;
 
         if (cfg.oneshot) {
             printf("\n[pki-provisioner] Oneshot mode — exiting.\n");
             break;
         }
 
-        const auto wait = provisioning::rotation_wait(std::chrono::hours{cfg.validity_period_hours},
-                                                      cfg.rotation_ratio, draw(rng));
-        printf("[pki-provisioner] Next rotation in %.1fh [at most %.0f%% of %ldh validity]\n",
-               static_cast<double>(wait.count()) / 3600.0, cfg.rotation_ratio * 100,
-               (long)cfg.validity_period_hours);
-        sleep_interruptible(static_cast<long>(wait.count()));
+        const std::chrono::seconds issued{static_cast<long long>(at->validity_duration_seconds)};
+        if (issued < std::chrono::hours{cfg.validity_period_hours})
+            fprintf(stderr, "[pki-provisioner] WARNING: AT issued for %.1fh, %ldh requested\n",
+                    static_cast<double>(issued.count()) / 3600.0, (long)cfg.validity_period_hours);
+        const auto now_tai = unix_to_tai_seconds(static_cast<int64_t>(time(nullptr)));
+        const auto wait = provisioning::until_rotation(at->validity_start, issued,
+                                                       cfg.rotation_ratio, draw(rng), now_tai);
+        if (!wait) {
+            const auto retry = provisioning::retry_wait(++failures, draw(rng));
+            fprintf(stderr,
+                    "[pki-provisioner] AT already past its rotation point, next request in %llds\n",
+                    static_cast<long long>(retry.count()));
+            sleep_interruptible(static_cast<long>(retry.count()));
+            continue;
+        }
+        failures = 0;
+        printf("[pki-provisioner] Next rotation in %.1fh [at most %.0f%% of the issued %.1fh]\n",
+               static_cast<double>(wait->count()) / 3600.0, cfg.rotation_ratio * 100,
+               static_cast<double>(issued.count()) / 3600.0);
+        sleep_interruptible(static_cast<long>(wait->count()));
     }
 
     if (!g_running) printf("\n[pki-provisioner] Caught signal, shutting down.\n");
