@@ -28,8 +28,9 @@ StationPrivacy parse_station_privacy(const std::string& name);
 
 // C-ITS CP release 3.0 (347)
 inline constexpr int64_t kMaxAtValidityWithPrivacyHours = 7 * 24;
-// C-ITS CP release 3.0 (348), counted as (344) defines preloading
-inline constexpr int64_t kMaxAtValidityNoPrivacyHours = 90 * 24;
+// C-ITS CP release 3.0 (348), counted as (344) defines preloading. Three months from 31 January
+// end on 30 April, 89 days later.
+inline constexpr int64_t kMaxAtValidityNoPrivacyHours = 89 * 24;
 
 // --- Record ---
 struct AtRecord {
