@@ -105,7 +105,7 @@ void usage(const char *prog, const Command *cmds, size_t count) {
         << "  --aa-url URL         AA POST endpoint\n"
         << "  --keystore-dir DIR   Key storage directory\n"
         << "  --tlm-cert PATH      TLM cert for ECTL verification\n"
-        << "  --out PATH           Output file path\n"
+        << "  --out PATH           Output file path (lookup-cert, fetch-ectl, enrol, request-at)\n"
         << "  --canonical-key ID   Key handle ID for canonical key (EC key: ID-ec, AT key: ID-at)\n"
         << "  --canonical-id STR   ITS-S canonical identifier (1-64 bytes, default: v2xpki-its-s)\n"
         << "  --ec-cert PATH       EC cert file for AT request\n"

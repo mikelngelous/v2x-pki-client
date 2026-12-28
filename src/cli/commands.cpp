@@ -162,11 +162,17 @@ int cmd_lookup_cert(const Args &a) {
         return 1;
     }
 
+    if (!a.out.empty() && !write_file(a.out, resp->body)) {
+        std::cerr << "error: failed to write " << a.out << "\n";
+        return 1;
+    }
+
     if (a.json) {
         print_cert_summary(summary, true);
     } else {
         std::cout << "Cert lookup " << a.hid8 << ":\n";
         print_cert_summary(summary, false);
+        if (!a.out.empty()) std::cout << "  Saved:          " << a.out << "\n";
     }
     return 0;
 }
@@ -272,6 +278,11 @@ int cmd_fetch_ectl(const Args &a) {
         return 1;
     }
 
+    if (!a.out.empty() && !write_file(a.out, resp->body)) {
+        std::cerr << "error: failed to write " << a.out << "\n";
+        return 1;
+    }
+
     if (a.json) {
         std::cout << "{\"size\":" << resp->body.size()
                   << ",\"verified\":" << (verified ? "true" : "false")
@@ -287,11 +298,7 @@ int cmd_fetch_ectl(const Args &a) {
                   << "  AAs:       " << topo->aas.size() << "\n"
                   << "  DCs:       " << topo->dcs.size() << "\n"
                   << "  Expired:   " << (topo->ectl_expired ? "yes" : "no") << "\n";
-    }
-
-    if (!a.out.empty()) {
-        write_file(a.out, resp->body);
-        if (!a.json) std::cout << "  Saved:     " << a.out << "\n";
+        if (!a.out.empty()) std::cout << "  Saved:     " << a.out << "\n";
     }
 
     return 0;
@@ -588,8 +595,11 @@ int cmd_enrol(const Args &a) {
         return 1;
     }
 
-    auto ec_path = a.keystore_dir + "/ec.cert";
-    write_file(ec_path, result->cert_bytes.to_vector());
+    std::string ec_path = a.out.empty() ? (a.keystore_dir + "/ec.cert") : a.out;
+    if (!write_file(ec_path, result->cert_bytes.to_vector())) {
+        std::cerr << "error: failed to write " << ec_path << "\n";
+        return 1;
+    }
 
     auto ec_hid8 = compute_hid8(result->cert_bytes.to_vector());
     if (a.json) {
@@ -750,8 +760,11 @@ int cmd_request_at(const Args &a) {
         return 1;
     }
 
-    auto at_path = out_dir + "/at.cert";
-    write_file(at_path, result->cert_bytes.to_vector());
+    std::string at_path = a.out.empty() ? (out_dir + "/at.cert") : a.out;
+    if (!write_file(at_path, result->cert_bytes.to_vector())) {
+        std::cerr << "error: failed to write " << at_path << "\n";
+        return 1;
+    }
 
     auto at_hid8 = compute_hid8(result->cert_bytes.to_vector());
     if (a.json) {

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include "canned_server.hpp"
 #include "temp_dir.hpp"
 
 #include <fcntl.h>
@@ -17,6 +18,8 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+using v2xpki::test::CannedServer;
+using v2xpki::test::ok;
 
 namespace {
 
@@ -126,4 +129,44 @@ TEST_F(CliTest, VerifyHid8FailsOnAnInvalidCertificate) {
     auto run = run_cli(tmp_.path(), {"verify-hid8", "--json", "--cert-path", truncated.string()});
     EXPECT_EQ(run.exit_code, 1);
     EXPECT_TRUE(has_field(run, "\"valid\":false"));
+}
+
+TEST_F(CliTest, LookupCertWritesTheCertificateToOut) {
+    const auto rca = fixture("rca-bp384r1.coer");
+    CannedServer server(ok(rca));
+    const auto out = tmp_.path() / "lookup.coer";
+
+    auto run = run_cli(tmp_.path(), {"lookup-cert", "--pki-url", server.url(), "--hid8", kRcaHid8,
+                                     "--out", out.string()});
+    EXPECT_EQ(run.exit_code, 0);
+    EXPECT_EQ(read_bytes(out), rca);
+}
+
+TEST_F(CliTest, LookupCertFailsWhenOutCannotBeWritten) {
+    CannedServer server(ok(fixture("rca-bp384r1.coer")));
+    const auto out = tmp_.path() / "absent" / "lookup.coer";
+
+    auto run = run_cli(tmp_.path(), {"lookup-cert", "--pki-url", server.url(), "--hid8", kRcaHid8,
+                                     "--out", out.string()});
+    EXPECT_EQ(run.exit_code, 1);
+}
+
+TEST_F(CliTest, FetchEctlWritesTheEctlToOut) {
+    const auto ectl = fixture("l0-ectl-8FFE810BDB0D71E6.coer");
+    CannedServer server(ok(ectl));
+    const auto out = tmp_.path() / "ectl.coer";
+
+    auto run = run_cli(tmp_.path(),
+                       {"fetch-ectl", "--pki-url", server.url(), "--out", out.string()});
+    EXPECT_EQ(run.exit_code, 0);
+    EXPECT_EQ(read_bytes(out), ectl);
+}
+
+TEST_F(CliTest, FetchEctlFailsWhenOutCannotBeWritten) {
+    CannedServer server(ok(fixture("l0-ectl-8FFE810BDB0D71E6.coer")));
+    const auto out = tmp_.path() / "absent" / "ectl.coer";
+
+    auto run = run_cli(tmp_.path(),
+                       {"fetch-ectl", "--pki-url", server.url(), "--out", out.string()});
+    EXPECT_EQ(run.exit_code, 1);
 }
