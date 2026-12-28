@@ -2,6 +2,7 @@
 // consuming per-station credentials.
 
 #include "pki-provisioner/flow.hpp"
+#include "pki-provisioner/schedule.hpp"
 
 #include "v2xpki/crypto_ec.hpp"
 #include "v2xpki/http_client.hpp"
@@ -14,6 +15,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
+#include <random>
 #include <string>
 #include <sys/stat.h>
 #include <thread>
@@ -213,6 +215,10 @@ int main(int argc, char *argv[]) {
                                      dump, cfg.curve);
     if (!ec) return 1;
 
+    std::random_device seed;
+    std::mt19937 rng(seed());
+    std::uniform_real_distribution<double> draw(0.0, 1.0);
+    unsigned failures = 0;
     int rotation_count = 0;
     while (g_running) {
         rotation_count++;
@@ -224,20 +230,25 @@ int main(int argc, char *argv[]) {
         if (hid8) dump.flush();
         if (!hid8) {
             if (cfg.oneshot) return 1;
-            fprintf(stderr, "[pki-provisioner] rotation failed, retrying in 60s\n");
-            sleep_interruptible(60);
+            const auto wait = provisioning::retry_wait(++failures, draw(rng));
+            fprintf(stderr, "[pki-provisioner] rotation failed, retrying in %llds\n",
+                    static_cast<long long>(wait.count()));
+            sleep_interruptible(static_cast<long>(wait.count()));
             continue;
         }
+        failures = 0;
 
         if (cfg.oneshot) {
             printf("\n[pki-provisioner] Oneshot mode — exiting.\n");
             break;
         }
 
-        double sleep_hours = cfg.validity_period_hours * cfg.rotation_ratio;
-        printf("[pki-provisioner] Next rotation in %.1fh [%.0f%% of %ldh validity]\n", sleep_hours,
-               cfg.rotation_ratio * 100, (long)cfg.validity_period_hours);
-        sleep_interruptible(static_cast<long>(sleep_hours * 3600.0));
+        const auto wait = provisioning::rotation_wait(std::chrono::hours{cfg.validity_period_hours},
+                                                      cfg.rotation_ratio, draw(rng));
+        printf("[pki-provisioner] Next rotation in %.1fh [at most %.0f%% of %ldh validity]\n",
+               static_cast<double>(wait.count()) / 3600.0, cfg.rotation_ratio * 100,
+               (long)cfg.validity_period_hours);
+        sleep_interruptible(static_cast<long>(wait.count()));
     }
 
     if (!g_running) printf("\n[pki-provisioner] Caught signal, shutting down.\n");

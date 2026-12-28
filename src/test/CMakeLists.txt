@@ -21,6 +21,13 @@ if(V2XPKI_BUILD_TOOLS)
     target_include_directories(test_key_pem PRIVATE ${PROJECT_SOURCE_DIR}/tools)
     target_link_libraries(test_key_pem PRIVATE v2xpki-crypto GTest::gtest_main)
     gtest_discover_tests(test_key_pem TEST_PREFIX pki.)
+
+    add_executable(test_provisioner_schedule test_provisioner_schedule.cpp
+        ${PROJECT_SOURCE_DIR}/tools/pki-provisioner/schedule.cpp)
+    target_include_directories(test_provisioner_schedule PRIVATE ${PROJECT_SOURCE_DIR}/tools)
+    target_link_libraries(test_provisioner_schedule PRIVATE GTest::gtest_main)
+    target_compile_features(test_provisioner_schedule PRIVATE cxx_std_17)
+    gtest_discover_tests(test_provisioner_schedule TEST_PREFIX pki.)
 endif()
 
 add_executable(test_result test_result.cpp)
