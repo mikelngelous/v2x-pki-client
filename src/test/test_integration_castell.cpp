@@ -113,7 +113,8 @@ static std::optional<std::string> post_json(const std::string &url, const std::s
 // TS 102 941 §6.1.2: the EA knows the canonical key before enrolment (testbed channel: a
 // sandbox subscriber registers the station and the EA assigns the itsId).
 static std::optional<std::string> register_station(const std::vector<uint8_t> &canonical_pub) {
-    auto token_resp = post_json(std::string(CASTELL_URL) + "/subscribers/sandbox/token", "{}", "");
+    auto token_resp = post_json(std::string(CASTELL_URL) + "/subscribers/sandbox/token",
+                                "{\"organization\":\"v2x-pki-client CI\"}", "");
     if (!token_resp) return std::nullopt;
     auto token = json_string_field(*token_resp, "token");
     if (token.empty()) return std::nullopt;
