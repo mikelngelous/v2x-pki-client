@@ -40,6 +40,7 @@ struct TrustTopology {
     bool ectl_expired = false;
     bool ctl_expired = false;
     // TS 102 941 §6.3.4: only a FullCtl lists every trustable entry.
+    bool ectl_is_full = false;
     bool ctl_is_full = false;
     // False if any RCA's CTL failed to fetch or verify.
     bool ctl_complete = true;

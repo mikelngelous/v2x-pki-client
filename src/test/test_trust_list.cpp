@@ -240,15 +240,20 @@ TEST_F(SelectAuthoritiesTest, UnlistedAuthorityUsesTheConfiguredUrlOrNothing) {
 namespace {
 
 std::vector<uint8_t> signed_ctl(const CertInfo& rca, const std::vector<uint8_t>& rca_private_key,
-                                int is_full, long next_update) {
+                                int is_full, long next_update, bool ectl = false) {
     CtlFormat_t ctl{};
     ctl.version = 1;
     ctl.nextUpdate = next_update;
     ctl.isFullCtl = is_full;
     ctl.ctlSequence = 42;
     EtsiTs102941MessagesCa_EtsiTs102941DataContent_t content{};
-    content.present = EtsiTs102941MessagesCa_EtsiTs102941DataContent_PR_certificateTrustListRca;
-    content.choice.certificateTrustListRca = reinterpret_cast<struct ToBeSignedRcaCtl*>(&ctl);
+    if (ectl) {
+        content.present = EtsiTs102941MessagesCa_EtsiTs102941DataContent_PR_certificateTrustListTlm;
+        content.choice.certificateTrustListTlm = reinterpret_cast<struct ToBeSignedTlmCtl*>(&ctl);
+    } else {
+        content.present = EtsiTs102941MessagesCa_EtsiTs102941DataContent_PR_certificateTrustListRca;
+        content.choice.certificateTrustListRca = reinterpret_cast<struct ToBeSignedRcaCtl*>(&ctl);
+    }
 
     EtsiTs102941MessagesCa_EtsiTs102941Data_t data{};
     data.version = 1;
@@ -304,6 +309,28 @@ TEST_F(CtlFlagsTest, DeltaCtlIsNotReportedAsFull) {
     auto topo = decode_rca_ctl(coer, rca_.public_key.to_vector(), rca_.cert_bytes.to_vector());
     ASSERT_TRUE(topo.has_value());
     EXPECT_FALSE(topo->ctl_is_full);
+}
+
+TEST_F(CtlFlagsTest, FullEctlIsReportedAsFull) {
+    ASSERT_TRUE(pool_ok_);
+    auto coer = signed_ctl(rca_, rca_kp_.private_key.to_vector(), 1, 3000000, true);
+    ASSERT_FALSE(coer.empty());
+
+    auto topo = decode_ectl(coer, rca_.public_key.to_vector(), rca_.cert_bytes.to_vector());
+    ASSERT_TRUE(topo.has_value());
+    EXPECT_TRUE(topo->ectl_signature_verified);
+    EXPECT_TRUE(topo->ectl_is_full);
+    EXPECT_FALSE(topo->ctl_is_full);
+}
+
+TEST_F(CtlFlagsTest, DeltaEctlIsNotReportedAsFull) {
+    ASSERT_TRUE(pool_ok_);
+    auto coer = signed_ctl(rca_, rca_kp_.private_key.to_vector(), 0, 3000000, true);
+    ASSERT_FALSE(coer.empty());
+
+    auto topo = decode_ectl(coer, rca_.public_key.to_vector(), rca_.cert_bytes.to_vector());
+    ASSERT_TRUE(topo.has_value());
+    EXPECT_FALSE(topo->ectl_is_full);
 }
 
 TEST_F(CtlFlagsTest, ExpiredNextUpdateIsFlagged) {

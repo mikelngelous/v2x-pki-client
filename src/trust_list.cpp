@@ -97,7 +97,10 @@ void parse_ctl_entries(const CtlFormat_t *ctl, TrustTopology &topo, bool is_ectl
         }
     }
 
-    if (!is_ectl) topo.ctl_is_full = ctl->isFullCtl != 0;
+    if (is_ectl)
+        topo.ectl_is_full = ctl->isFullCtl != 0;
+    else
+        topo.ctl_is_full = ctl->isFullCtl != 0;
 
     // TODO: delta CTL (delete commands) + link certificates (successorTo).
     for (int i = 0; i < ctl->ctlCommands.list.count; ++i) {
