@@ -76,8 +76,10 @@ void apply_common_opts(CURL *curl, const HttpClientConfig &cfg, const std::strin
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, static_cast<long>(cfg.max_redirects));
     const bool http_ok = http::redirect_may_use_http(url);
 #if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, http_ok ? "http,https" : "https");
 #else
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
     const long protocols = http_ok ? (CURLPROTO_HTTP | CURLPROTO_HTTPS) : CURLPROTO_HTTPS;
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, protocols);
 #endif
@@ -113,6 +115,7 @@ Result<HttpResponse> perform_with_retry(CURL *curl, const HttpClientConfig &cfg)
 
         CURLcode res = curl_easy_perform(curl);
         if (sink.overflow || res == CURLE_FILESIZE_EXCEEDED) return Error::ResponseTooLarge;
+        if (res == CURLE_UNSUPPORTED_PROTOCOL) return Error::UnsupportedScheme;
         if (res == CURLE_OK) {
             long code = 0;
             curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);

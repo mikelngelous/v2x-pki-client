@@ -20,6 +20,7 @@ enum class Error {
     NoAccessPoint, // CTL lists the authority without a URL
     RateLimited, // HTTP 429
     ResponseTooLarge, // body over HttpClientConfig::max_response_bytes
+    UnsupportedScheme, // a URL or a redirect to anything but http(s)
 };
 
 constexpr const char* to_string(Error e) noexcept {
@@ -38,6 +39,7 @@ constexpr const char* to_string(Error e) noexcept {
         case Error::NoAccessPoint: return "no access point";
         case Error::RateLimited: return "rate limited";
         case Error::ResponseTooLarge: return "response too large";
+        case Error::UnsupportedScheme: return "unsupported scheme";
     }
     return "unknown";
 }
