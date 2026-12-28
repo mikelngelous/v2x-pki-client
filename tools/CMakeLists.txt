@@ -2,6 +2,7 @@ add_executable(pki-provisioner
     pki-provisioner/main.cpp
     pki-provisioner/flow.cpp
     pki-provisioner/key_pem.cpp
+    pki-provisioner/psids.cpp
     pki-provisioner/schedule.cpp
     pki-provisioner/wire_dump.cpp
 )
