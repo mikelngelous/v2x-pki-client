@@ -114,6 +114,9 @@ CertInfo from_struct(const struct CertificateBase *cert, const std::vector<uint8
             if (issuer_bytes.size() == kHashedId8Len) {
                 std::copy_n(issuer_bytes.begin(), kHashedId8Len, ci.issuer_hash_id_8.begin());
             }
+        } else {
+            // IEEE 1609.2-2016 §5.2.5
+            ci.cert_bytes.clear();
         }
     }
 
@@ -147,11 +150,13 @@ CertInfo from_struct(const struct CertificateBase *cert, const std::vector<uint8
                         kP384PublicKeyLen>::from(point::to_sec1_384(pvk->choice.ecdsaNistP384)))
                     ci.public_key = *pk;
                 ci.curve = Curve::NistP384;
+            } else {
+                // IEEE 1609.2-2016 §5.2.5
+                ci.cert_bytes.clear();
             }
         }
     }
 
-    // Encryption key — handle both NIST and Brainpool P-256 ECIES
     if (ci.is_self_signed && ci.issuer_hash != point::hash_for(ci.curve)) ci.cert_bytes.clear();
 
     if (cert->toBeSigned && cert->toBeSigned->encryptionKey &&

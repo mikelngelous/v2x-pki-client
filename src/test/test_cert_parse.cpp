@@ -2,11 +2,18 @@
 
 #include <gtest/gtest.h>
 
+#include "internal/asn_ptr.hpp"
 #include "internal/cert_parse.hpp"
+#include "internal/coer.hpp"
 #include "v2xpki/trust_list.hpp"
 
 extern "C" {
+#include "CertificateBase.h"
 #include "HashAlgorithm.h"
+#include "IssuerIdentifier.h"
+#include "PublicVerificationKey.h"
+#include "ToBeSignedCertificate.h"
+#include "VerificationKeyIndicator.h"
 }
 
 #include <fstream>
@@ -42,6 +49,26 @@ bool valid_with_self_hash(std::vector<uint8_t> cert_coer, long hash) {
     return !cert::from_coer(cert_coer).cert_bytes.empty();
 }
 
+std::vector<uint8_t> with_issuer(const std::vector<uint8_t>& cert_coer,
+                                 IssuerIdentifier_PR present) {
+    auto cert = asn_decode<CertificateBase_t>(asn_DEF_CertificateBase, cert_coer.data(),
+                                              cert_coer.size());
+    if (!cert || !cert->issuer) return {};
+    cert->issuer->present = present;
+    return coer::encode(&asn_DEF_CertificateBase, cert.get());
+}
+
+std::vector<uint8_t> with_key_choice(const std::vector<uint8_t>& cert_coer,
+                                     PublicVerificationKey_PR present) {
+    auto cert = asn_decode<CertificateBase_t>(asn_DEF_CertificateBase, cert_coer.data(),
+                                              cert_coer.size());
+    if (!cert || !cert->toBeSigned || !cert->toBeSigned->verifyKeyIndicator) return {};
+    auto* vki = cert->toBeSigned->verifyKeyIndicator;
+    if (vki->present != VerificationKeyIndicator_PR_verificationKey) return {};
+    vki->choice.verificationKey->present = present;
+    return coer::encode(&asn_DEF_CertificateBase, cert.get());
+}
+
 } // namespace
 
 TEST_F(CertParseTest, TheSelfSignedTlmParses) {
@@ -71,4 +98,22 @@ TEST_F(CertParseTest, AnUnrecognisedSelfHashMakesTheCertificateInvalid) {
 
 TEST_F(CertParseTest, ASelfHashThatDoesNotMatchTheKeyMakesTheCertificateInvalid) {
     EXPECT_FALSE(valid_with_self_hash(tlm, HashAlgorithm_sha256));
+}
+
+TEST_F(CertParseTest, AnUnrecognisedIssuerMakesTheCertificateInvalid) {
+    const auto subject = fixture("subject-p256-by-bp384r1.coer");
+    ASSERT_FALSE(cert::from_coer(with_issuer(subject, IssuerIdentifier_PR_sha384AndDigest))
+                     .cert_bytes.empty());
+    const auto sm3 = with_issuer(subject, IssuerIdentifier_PR_sm3AndDigest);
+    ASSERT_FALSE(sm3.empty());
+    EXPECT_TRUE(cert::from_coer(sm3).cert_bytes.empty());
+}
+
+TEST_F(CertParseTest, AnUnrecognisedVerificationKeyMakesTheCertificateInvalid) {
+    ASSERT_TRUE(ectl.has_value());
+    const auto root = sha256_root();
+    ASSERT_FALSE(root.empty());
+    const auto sm2 = with_key_choice(root, PublicVerificationKey_PR_ecsigSm2);
+    ASSERT_FALSE(sm2.empty());
+    EXPECT_TRUE(cert::from_coer(sm2).cert_bytes.empty());
 }
