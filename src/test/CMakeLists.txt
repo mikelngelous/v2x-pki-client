@@ -39,6 +39,7 @@ target_compile_features(test_static_bytes PRIVATE cxx_std_17)
 gtest_discover_tests(test_static_bytes TEST_PREFIX pki.)
 
 add_executable(test_http_client test_http_client.cpp)
+target_include_directories(test_http_client PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(test_http_client PRIVATE v2xpki-transport GTest::gtest_main)
 gtest_discover_tests(test_http_client TEST_PREFIX pki.)
 
