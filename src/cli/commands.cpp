@@ -501,7 +501,11 @@ int cmd_enrol(const Args &a) {
         std::cerr << "error: failed to fetch EA cert (HTTP " << ea_resp->status_code << ")\n";
         return 1;
     }
-    write_file(trust_dir + "/ea.cert", ea_resp->body);
+    const auto ea_path = trust_dir + "/ea.cert";
+    if (!write_file(ea_path, ea_resp->body)) {
+        std::cerr << "error: failed to write " << ea_path << "\n";
+        return 1;
+    }
 
     if (!a.json) std::cout << "EA cert fetched (" << ea_resp->body.size() << "B)\n";
 
@@ -512,7 +516,11 @@ int cmd_enrol(const Args &a) {
                   << (rca_resp ? rca_resp->status_code : 0) << ")\n";
         return 1;
     }
-    write_file(trust_dir + "/rca.cert", rca_resp->body);
+    const auto rca_path = trust_dir + "/rca.cert";
+    if (!write_file(rca_path, rca_resp->body)) {
+        std::cerr << "error: failed to write " << rca_path << "\n";
+        return 1;
+    }
     if (!a.json) std::cout << "RCA cert fetched (" << rca_resp->body.size() << "B)\n";
 
     PkiClientConfig cfg;
@@ -571,10 +579,10 @@ int cmd_enrol(const Args &a) {
         return 1;
     }
 
-    {
-        auto cid_path = (fs::path(a.keystore_dir) / "canonical.id").string();
-        std::ofstream ofs(cid_path, std::ios::binary);
-        if (ofs) ofs.write(canonical_id.data(), static_cast<std::streamsize>(canonical_id.size()));
+    const auto cid_path = (fs::path(a.keystore_dir) / "canonical.id").string();
+    if (!write_file(cid_path, std::vector<uint8_t>(canonical_id.begin(), canonical_id.end()))) {
+        std::cerr << "error: failed to write " << cid_path << "\n";
+        return 1;
     }
 
     EcRecord rec;
@@ -640,7 +648,11 @@ int cmd_request_at(const Args &a) {
         return 1;
     }
     fs::create_directories(trust_dir);
-    write_file(trust_dir + "/aa.cert", aa_resp->body);
+    const auto aa_path = trust_dir + "/aa.cert";
+    if (!write_file(aa_path, aa_resp->body)) {
+        std::cerr << "error: failed to write " << aa_path << "\n";
+        return 1;
+    }
 
     // validate_chain walks up to the RCA, so it must be local.
     auto rca_resp = http.get(a.pki_url + "/trustanchor");
@@ -649,8 +661,16 @@ int cmd_request_at(const Args &a) {
                   << (rca_resp ? rca_resp->status_code : 0) << ")\n";
         return 1;
     }
-    write_file(trust_dir + "/rca.cert", rca_resp->body);
-    if (ea_resp && ea_resp->status_code == 200) write_file(trust_dir + "/ea.cert", ea_resp->body);
+    const auto rca_path = trust_dir + "/rca.cert";
+    if (!write_file(rca_path, rca_resp->body)) {
+        std::cerr << "error: failed to write " << rca_path << "\n";
+        return 1;
+    }
+    const auto ea_path = trust_dir + "/ea.cert";
+    if (ea_resp && ea_resp->status_code == 200 && !write_file(ea_path, ea_resp->body)) {
+        std::cerr << "error: failed to write " << ea_path << "\n";
+        return 1;
+    }
 
     std::string canonical_id;
     if (a.canonical_id_set) {

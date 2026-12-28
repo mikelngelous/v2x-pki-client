@@ -170,3 +170,41 @@ TEST_F(CliTest, FetchEctlFailsWhenOutCannotBeWritten) {
                        {"fetch-ectl", "--pki-url", server.url(), "--out", out.string()});
     EXPECT_EQ(run.exit_code, 1);
 }
+
+TEST_F(CliTest, EnrolStopsWhenATrustCertificateCannotBeWritten) {
+    const auto ea = fixture("subject-p256-by-bp384r1.coer");
+    const auto rca = fixture("rca-bp384r1.coer");
+    CannedServer server(std::vector<std::string>{ok(ea), ok(rca), ok({})});
+    const auto ks = tmp_.path() / "ks";
+    fs::create_directories(ks / "trust" / "rca.cert");
+
+    auto run = run_cli(tmp_.path(),
+                       {"enrol", "--pki-url", server.url(), "--keystore-dir", ks.string()});
+    EXPECT_EQ(run.exit_code, 1);
+    EXPECT_EQ(server.hits(), 2);
+}
+
+TEST_F(CliTest, EnrolStopsWhenTheCanonicalIdCannotBeWritten) {
+    const auto ea = fixture("subject-p256-by-bp384r1.coer");
+    const auto rca = fixture("rca-bp384r1.coer");
+    CannedServer server(std::vector<std::string>{ok(ea), ok(rca), ok({})});
+    const auto ks = tmp_.path() / "ks";
+    fs::create_directories(ks / "canonical.id");
+
+    auto run = run_cli(tmp_.path(),
+                       {"enrol", "--pki-url", server.url(), "--keystore-dir", ks.string()});
+    EXPECT_EQ(run.exit_code, 1);
+    EXPECT_EQ(server.hits(), 2);
+}
+
+TEST_F(CliTest, RequestAtStopsWhenATrustCertificateCannotBeWritten) {
+    const auto rca = fixture("rca-bp384r1.coer");
+    CannedServer server(ok(rca));
+    const auto ks = tmp_.path() / "ks";
+    fs::create_directories(ks / "trust" / "aa.cert");
+
+    auto run = run_cli(tmp_.path(), {"request-at", "--privacy", "no-privacy", "--pki-url",
+                                     server.url(), "--keystore-dir", ks.string()});
+    EXPECT_EQ(run.exit_code, 1);
+    EXPECT_EQ(server.hits(), 2);
+}
