@@ -2,6 +2,7 @@
 // consuming per-station credentials.
 
 #include "pki-provisioner/flow.hpp"
+#include "pki-provisioner/psids.hpp"
 
 #include "v2xpki/crypto_ec.hpp"
 #include "v2xpki/http_client.hpp"
@@ -34,7 +35,7 @@ struct Config {
     std::string output_dir = "./v3-certs";
     int64_t validity_period_hours = 168;
     double rotation_ratio = 0.8;
-    std::vector<int64_t> psids = {36, 37, 137, 138, 139, 140};
+    std::vector<int64_t> psids = {36, 37};
     int64_t ec_validity_days = 30;
     bool oneshot = false;
     std::string dump_dir; // empty -> no wire dump
@@ -46,6 +47,15 @@ struct Config {
 static std::string env_or(const char *name, const std::string &def) {
     const char *v = getenv(name);
     return v ? v : def;
+}
+
+static std::vector<int64_t> psids_or_exit(const char *list) {
+    auto psids = provisioning::parse_psids(list);
+    if (!psids) {
+        fprintf(stderr, "[pki-provisioner] FATAL: invalid PSID list '%s'\n", list);
+        exit(2);
+    }
+    return *psids;
 }
 
 static Config parse_config(int argc, char *argv[]) {
@@ -67,6 +77,9 @@ static Config parse_config(int argc, char *argv[]) {
 
     const char *ed = getenv("EC_VALIDITY_DAYS");
     if (ed) cfg.ec_validity_days = std::atol(ed);
+
+    const char *ps = getenv("AT_PSIDS");
+    if (ps) cfg.psids = psids_or_exit(ps);
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -96,6 +109,8 @@ static Config parse_config(int argc, char *argv[]) {
             cfg.output_dir = argv[++i];
         else if (arg == "--privacy" && i + 1 < argc)
             cfg.privacy = parse_station_privacy(argv[++i]);
+        else if (arg == "--psids" && i + 1 < argc)
+            cfg.psids = psids_or_exit(argv[++i]);
         else if (arg == "--validity-hours" && i + 1 < argc)
             cfg.validity_period_hours = std::atol(argv[++i]);
         else if (arg == "--rotation-ratio" && i + 1 < argc)
@@ -112,13 +127,15 @@ static Config parse_config(int argc, char *argv[]) {
                    "  --show-canonical-key    Print the canonical public key (hex) and exit\n"
                    "  -o, --output DIR        Output directory (default: ./v3-certs)\n"
                    "  --privacy CLASS         Required: with-privacy, no-privacy\n"
+                   "  --psids LIST            AT PSIDs, comma-separated (default: 36,37)\n"
                    "  --validity-hours N      AT validity in hours (default: 168)\n"
                    "  --rotation-ratio R      Rotate at R*validity (default: 0.8)\n"
                    "  --oneshot               One rotation, then exit\n"
                    "  -h, --help              Show this help\n\n"
                    "Environment variables:\n"
                    "  PKI_BASE_URL, TLM_HID8, RCA_HID8, ITS_ID, STATION_PRIVACY,\n"
-                   "  AT_OUTPUT_DIR, AT_VALIDITY_HOURS, AT_ROTATION_RATIO, EC_VALIDITY_DAYS\n");
+                   "  AT_OUTPUT_DIR, AT_PSIDS, AT_VALIDITY_HOURS, AT_ROTATION_RATIO,\n"
+                   "  EC_VALIDITY_DAYS\n");
             exit(0);
         }
     }
