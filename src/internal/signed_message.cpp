@@ -49,10 +49,6 @@ std::optional<SignedMessage> unwrap(const std::vector<uint8_t> &coer) {
     if (!sd || !sd->tbsData || !sd->tbsData->payload) {
         return std::nullopt;
     }
-    // IEEE 1609.2a-2017 §6.3.5
-    if (sd->hashId != HashAlgorithm_sha256 && sd->hashId != HashAlgorithm_sha384) {
-        return std::nullopt;
-    }
 
     SignedMessage result;
 
