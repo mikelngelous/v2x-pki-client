@@ -33,4 +33,9 @@ std::optional<std::chrono::seconds> until_rotation(uint32_t start_tai,
     return left;
 }
 
+bool ec_expired(uint32_t start_tai, uint64_t validity_seconds, int64_t now_tai) {
+    if (validity_seconds == 0) return true;
+    return now_tai >= static_cast<int64_t>(start_tai) + static_cast<int64_t>(validity_seconds);
+}
+
 } // namespace provisioning

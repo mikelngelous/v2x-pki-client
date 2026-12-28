@@ -17,4 +17,7 @@ std::optional<std::chrono::seconds> until_rotation(uint32_t start_tai,
                                                    std::chrono::seconds validity, double ratio,
                                                    double u, int64_t now_tai);
 
+// TS 102 941 §6.1.3.0, Figure 2: an expired EC sends the ITS-S back to initial enrolment.
+bool ec_expired(uint32_t start_tai, uint64_t validity_seconds, int64_t now_tai);
+
 } // namespace provisioning

@@ -63,3 +63,14 @@ TEST(ProvisionerSchedule, AnAtIssuedAtItsRotationPointIsNotScheduled) {
     const auto almost = static_cast<uint32_t>(kNowTai - static_cast<int64_t>(24 * 3600 * 0.8) + 30);
     EXPECT_FALSE(provisioning::until_rotation(almost, hours{24}, 0.8, kLowest, kNowTai));
 }
+
+TEST(ProvisionerSchedule, AnEcIsExpiredFromTheEndOfItsValidity) {
+    const auto start = static_cast<uint32_t>(kNowTai - 30 * 24 * 3600);
+    EXPECT_FALSE(provisioning::ec_expired(start, 30 * 24 * 3600 + 1, kNowTai));
+    EXPECT_TRUE(provisioning::ec_expired(start, 30 * 24 * 3600, kNowTai));
+    EXPECT_TRUE(provisioning::ec_expired(start, 30 * 24 * 3600 - 1, kNowTai));
+}
+
+TEST(ProvisionerSchedule, AnEcWithoutAUsableValidityIsExpired) {
+    EXPECT_TRUE(provisioning::ec_expired(static_cast<uint32_t>(kNowTai), 0, kNowTai));
+}

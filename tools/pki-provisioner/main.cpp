@@ -167,6 +167,8 @@ static std::string to_hex(const uint8_t *data, size_t len) {
     return out;
 }
 
+static int64_t tai_now() { return unix_to_tai_seconds(static_cast<int64_t>(time(nullptr))); }
+
 static void sleep_interruptible(long seconds) {
     for (long i = 0; i < seconds && g_running; i++)
         std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -226,6 +228,21 @@ int main(int argc, char *argv[]) {
         rotation_count++;
         printf("\n[pki-provisioner] === AT Rotation #%d ===\n", rotation_count);
 
+        if (provisioning::ec_expired(ec->cert.validity_start, ec->cert.validity_duration_seconds,
+                                     tai_now())) {
+            printf("[pki-provisioner] EC expired, enrolling again\n");
+            auto renewed = provisioning::enrol_ec(http, *anchors, *canonical, cfg.its_id,
+                                                  cfg.ec_validity_days, dump, cfg.curve);
+            if (!renewed) {
+                const auto retry = provisioning::retry_wait(++failures, draw(rng));
+                fprintf(stderr, "[pki-provisioner] enrolment failed, retrying in %llds\n",
+                        static_cast<long long>(retry.count()));
+                sleep_interruptible(static_cast<long>(retry.count()));
+                continue;
+            }
+            ec = std::move(renewed);
+        }
+
         auto at = provisioning::rotate_at(http, *anchors, *ec, cfg.psids, cfg.validity_period_hours,
                                           cfg.privacy, cfg.output_dir, dump);
         if (at) dump.flush();
@@ -247,9 +264,8 @@ int main(int argc, char *argv[]) {
         if (issued < std::chrono::hours{cfg.validity_period_hours})
             fprintf(stderr, "[pki-provisioner] WARNING: AT issued for %.1fh, %ldh requested\n",
                     static_cast<double>(issued.count()) / 3600.0, (long)cfg.validity_period_hours);
-        const auto now_tai = unix_to_tai_seconds(static_cast<int64_t>(time(nullptr)));
         const auto wait = provisioning::until_rotation(at->validity_start, issued,
-                                                       cfg.rotation_ratio, draw(rng), now_tai);
+                                                       cfg.rotation_ratio, draw(rng), tai_now());
         if (!wait) {
             const auto retry = provisioning::retry_wait(++failures, draw(rng));
             fprintf(stderr,
