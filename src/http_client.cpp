@@ -1,5 +1,7 @@
 #include "v2xpki/http_client.hpp"
 
+#include "internal/redirect_policy.hpp"
+
 #include <curl/curl.h>
 
 #include <cctype>
@@ -13,10 +15,20 @@ namespace v2xpki {
 
 namespace {
 
+struct BodySink {
+    std::vector<uint8_t> *body;
+    std::size_t max_bytes;
+    bool overflow;
+};
+
 size_t write_callback(char *ptr, size_t size, size_t nmemb, void *userdata) {
-    auto *buf = static_cast<std::vector<uint8_t> *>(userdata);
+    auto *sink = static_cast<BodySink *>(userdata);
     size_t total = size * nmemb;
-    buf->insert(buf->end(), ptr, ptr + total);
+    if (total > sink->max_bytes - sink->body->size()) {
+        sink->overflow = true;
+        return 0;
+    }
+    sink->body->insert(sink->body->end(), ptr, ptr + total);
     return total;
 }
 
@@ -55,13 +67,22 @@ bool is_transient(CURLcode c) {
 }
 
 // Apply the shared TLS/timeout/redirect options from cfg to an easy handle.
-void apply_common_opts(CURL *curl, const HttpClientConfig &cfg) {
+void apply_common_opts(CURL *curl, const HttpClientConfig &cfg, const std::string &url) {
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, header_callback);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, static_cast<long>(cfg.timeout.count()));
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, static_cast<long>(cfg.connect_timeout.count()));
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, cfg.max_redirects > 0 ? 1L : 0L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, static_cast<long>(cfg.max_redirects));
+    const bool http_ok = http::redirect_may_use_http(url);
+#if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, http_ok ? "http,https" : "https");
+#else
+    const long protocols = http_ok ? (CURLPROTO_HTTP | CURLPROTO_HTTPS) : CURLPROTO_HTTPS;
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, protocols);
+#endif
+    curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE,
+                     static_cast<curl_off_t>(cfg.max_response_bytes));
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "v2xpki/0.1");
 
     if (cfg.verify_tls) {
@@ -86,10 +107,12 @@ Result<HttpResponse> perform_with_retry(CURL *curl, const HttpClientConfig &cfg)
         resp.body.clear();
         resp.headers.clear();
         resp.status_code = 0;
-        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &resp.body);
+        BodySink sink{&resp.body, cfg.max_response_bytes, false};
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
         curl_easy_setopt(curl, CURLOPT_HEADERDATA, &resp.headers);
 
         CURLcode res = curl_easy_perform(curl);
+        if (sink.overflow || res == CURLE_FILESIZE_EXCEEDED) return Error::ResponseTooLarge;
         if (res == CURLE_OK) {
             long code = 0;
             curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
@@ -147,7 +170,7 @@ Result<HttpResponse> HttpClient::get(const std::string &url) {
     if (!curl) return Error::Network;
 
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-    apply_common_opts(curl, impl_->config);
+    apply_common_opts(curl, impl_->config, url);
 
     auto resp = perform_with_retry(curl, impl_->config);
     curl_easy_cleanup(curl);
@@ -164,7 +187,9 @@ Result<HttpResponse> HttpClient::post(const std::string &url, const std::vector<
     curl_easy_setopt(curl, CURLOPT_POST, 1L);
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.data());
     curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(body.size()));
-    apply_common_opts(curl, impl_->config);
+    apply_common_opts(curl, impl_->config, url);
+    // A 301/302 may turn the POST into a GET.
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
 
     struct curl_slist *headers = nullptr;
     std::string ct_header = "Content-Type: " + content_type;

@@ -7,6 +7,7 @@
 #include "v2xpki/http_client.hpp"
 
 #include "canned_server.hpp"
+#include "internal/redirect_policy.hpp"
 
 #include <chrono>
 
@@ -195,4 +196,89 @@ TEST(HttpClientTest, ZeroRetriesReturnsTheFirst429) {
     auto resp = client.get(server.url());
     ASSERT_TRUE(resp.has_value());
     EXPECT_EQ(server.hits(), 1);
+}
+
+namespace {
+
+std::string redirect_to(const std::string& location) {
+    return "HTTP/1.1 302 Found\r\nLocation: " + location +
+           "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+}
+
+std::string body_without_length(size_t n) {
+    return "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + std::string(n, 'x');
+}
+
+} // namespace
+
+TEST(HttpClientTest, ABodyAtTheCapIsAccepted) {
+    CannedServer server(test::ok(std::vector<uint8_t>(1024, 0x5A)));
+    auto cfg = local_config(0, std::chrono::seconds{5});
+    cfg.max_response_bytes = 1024;
+    HttpClient client(cfg);
+    auto resp = client.get(server.url());
+    ASSERT_TRUE(resp.has_value());
+    EXPECT_EQ(resp->body.size(), 1024u);
+}
+
+TEST(HttpClientTest, ADeclaredBodyOverTheCapIsRefusedAndNotRetried) {
+    CannedServer server(test::ok(std::vector<uint8_t>(1025, 0x5A)));
+    auto cfg = local_config(2, std::chrono::seconds{5});
+    cfg.max_response_bytes = 1024;
+    HttpClient client(cfg);
+    auto resp = client.get(server.url());
+    ASSERT_FALSE(resp.has_value());
+    EXPECT_EQ(resp.error(), Error::ResponseTooLarge);
+    EXPECT_EQ(server.hits(), 1);
+}
+
+TEST(HttpClientTest, AnUndeclaredBodyOverTheCapIsRefused) {
+    CannedServer server(body_without_length(64 * 1024));
+    auto cfg = local_config(0, std::chrono::seconds{5});
+    cfg.max_response_bytes = 1024;
+    HttpClient client(cfg);
+    auto resp = client.get(server.url());
+    ASSERT_FALSE(resp.has_value());
+    EXPECT_EQ(resp.error(), Error::ResponseTooLarge);
+}
+
+TEST(HttpClientTest, AnHttpUrlFollowsARedirectToHttp) {
+    CannedServer target(test::ok({0x01}));
+    CannedServer server(redirect_to(target.url()));
+    HttpClient client(local_config(0, std::chrono::seconds{5}));
+    auto resp = client.get(server.url());
+    ASSERT_TRUE(resp.has_value());
+    EXPECT_EQ(resp->status_code, 200);
+    EXPECT_EQ(target.hits(), 1);
+}
+
+TEST(HttpClientTest, ARedirectNeverLeavesHttpOrComesDownFromHttps) {
+    EXPECT_TRUE(http::redirect_may_use_http("http://dc.example/getctl"));
+    EXPECT_TRUE(http::redirect_may_use_http("HTTP://dc.example/getctl"));
+    EXPECT_FALSE(http::redirect_may_use_http("https://dc.example/getctl"));
+    EXPECT_FALSE(http::redirect_may_use_http("HTTPS://dc.example/getctl"));
+    EXPECT_FALSE(http::redirect_may_use_http("ftp://dc.example/getctl"));
+    EXPECT_FALSE(http::redirect_may_use_http("http:/"));
+}
+
+TEST(HttpClientTest, WithRedirectsOffTheRedirectIsReturned) {
+    CannedServer target(test::ok({0x01}));
+    CannedServer server(redirect_to(target.url()));
+    auto cfg = local_config(0, std::chrono::seconds{5});
+    cfg.max_redirects = 0;
+    HttpClient client(cfg);
+    auto resp = client.get(server.url());
+    ASSERT_TRUE(resp.has_value());
+    EXPECT_EQ(resp->status_code, 302);
+    EXPECT_EQ(target.hits(), 0);
+}
+
+TEST(HttpClientTest, APostDoesNotFollowARedirect) {
+    CannedServer target(test::ok({0x01}));
+    CannedServer server(redirect_to(target.url()));
+    HttpClient client(local_config(0, std::chrono::seconds{5}));
+    auto resp = client.post(server.url(), {0x02});
+    ASSERT_TRUE(resp.has_value());
+    EXPECT_EQ(resp->status_code, 302);
+    EXPECT_EQ(target.hits(), 0);
 }

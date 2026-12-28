@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -27,6 +28,8 @@ struct HttpClientConfig {
     std::chrono::milliseconds retry_backoff{500}; // base backoff; doubles each retry (exponential)
     // A longer Retry-After ends the retries.
     std::chrono::seconds max_retry_after{5};
+    std::size_t max_response_bytes = 4 * 1024 * 1024;
+    unsigned max_redirects = 3; // GET only; an https URL redirects to https only
 };
 
 // Delta-seconds only.

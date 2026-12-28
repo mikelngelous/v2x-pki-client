@@ -19,6 +19,7 @@ enum class Error {
     Protocol, // server response_code != 0 / unexpected content
     NoAccessPoint, // CTL lists the authority without a URL
     RateLimited, // HTTP 429
+    ResponseTooLarge, // body over HttpClientConfig::max_response_bytes
 };
 
 constexpr const char* to_string(Error e) noexcept {
@@ -36,6 +37,7 @@ constexpr const char* to_string(Error e) noexcept {
         case Error::Protocol: return "protocol";
         case Error::NoAccessPoint: return "no access point";
         case Error::RateLimited: return "rate limited";
+        case Error::ResponseTooLarge: return "response too large";
     }
     return "unknown";
 }
