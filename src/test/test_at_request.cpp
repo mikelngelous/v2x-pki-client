@@ -244,6 +244,11 @@ TEST_F(AtRequestTest, ValidityIsCappedByStationClass) {
                                               kMaxAtValidityNoPrivacyHours + 1)));
 }
 
+TEST_F(AtRequestTest, NinetyDaysCanOutlastThreeMonths) {
+    EXPECT_FALSE(validate_at_record(at_record(at_keys_, aa_cert_, ea_cert_,
+                                              StationPrivacy::NoPrivacy, 90 * 24)));
+}
+
 TEST_F(AtRequestTest, EncodeRefusesAnUndeclaredStationClass) {
     ASSERT_TRUE(pool_ok_);
     auto desc = assemble_at_request(at_record(at_keys_, aa_cert_, ea_cert_, StationPrivacy::Unset,
