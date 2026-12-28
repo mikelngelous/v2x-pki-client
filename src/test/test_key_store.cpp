@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "temp_dir.hpp"
+
 #include "v2xpki/plaintext_file_key_store.hpp"
 #include "v2xpki/crypto_ec.hpp"
 
@@ -10,12 +12,8 @@ using namespace v2xpki::crypto;
 
 class KeyStoreTest : public ::testing::Test {
 protected:
-    std::filesystem::path dir_;
-    void SetUp() override {
-        dir_ = std::filesystem::temp_directory_path() / "v2xpki_keystore_test";
-        std::filesystem::create_directories(dir_);
-    }
-    void TearDown() override { std::filesystem::remove_all(dir_); }
+    test::TempDir tmp_{"v2xpki_keystore_test"};
+    std::filesystem::path dir_ = tmp_.path();
 };
 
 TEST_F(KeyStoreTest, StoreLoadRoundTrip) {
@@ -184,8 +182,8 @@ static std::filesystem::perms mode_of(const std::filesystem::path &p) {
 }
 
 TEST(KeyStoreMode, KeysAreOwnerOnly) {
-    auto dir = std::filesystem::temp_directory_path() / "v2xpki_keystore_mode_new";
-    std::filesystem::remove_all(dir);
+    test::TempDir tmp("v2xpki_keystore_mode_new");
+    auto dir = tmp.path() / "ks";
     PlaintextFileKeyStore ks(dir);
     auto kp = generate_keypair();
     ASSERT_TRUE(kp.has_value());
@@ -193,12 +191,11 @@ TEST(KeyStoreMode, KeysAreOwnerOnly) {
     ASSERT_TRUE(ks.store_keypair(*KeyHandle::from("k"), *kp));
     EXPECT_EQ(mode_of(dir / "k.pem"),
               std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
-    std::filesystem::remove_all(dir);
 }
 
 TEST(KeyStoreMode, OverwriteTightensAWiderKeyFile) {
-    auto dir = std::filesystem::temp_directory_path() / "v2xpki_keystore_mode_wide";
-    std::filesystem::remove_all(dir);
+    test::TempDir tmp("v2xpki_keystore_mode_wide");
+    auto dir = tmp.path() / "ks";
     PlaintextFileKeyStore ks(dir);
     auto kp = generate_keypair();
     ASSERT_TRUE(kp.has_value());
@@ -211,5 +208,4 @@ TEST(KeyStoreMode, OverwriteTightensAWiderKeyFile) {
     ASSERT_TRUE(ks.store_keypair(*KeyHandle::from("k"), *kp));
     EXPECT_EQ(mode_of(dir / "k.pem"),
               std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
-    std::filesystem::remove_all(dir);
 }

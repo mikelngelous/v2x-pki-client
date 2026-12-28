@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include "temp_dir.hpp"
+
 #include "v2xpki/trust_chain.hpp"
 #include "v2xpki/crypto_ec.hpp"
 #include "v2xpki/revocation.hpp"
@@ -322,20 +324,15 @@ TEST_F(TrustChainTest, LoadNonexistentDir) {
 }
 
 TEST_F(TrustChainTest, LoadEmptyDir) {
-    namespace fs = std::filesystem;
-    auto tmp = fs::temp_directory_path() / "pki_test_empty_certs";
-    fs::create_directories(tmp);
+    test::TempDir tmp("pki_test_empty_certs");
 
     TrustChain tc;
-    EXPECT_FALSE(tc.load_from_directory(tmp.string()));
-
-    fs::remove_all(tmp);
+    EXPECT_FALSE(tc.load_from_directory(tmp.path().string()));
 }
 
 TEST_F(TrustChainTest, LoadFromDirectory) {
-    namespace fs = std::filesystem;
-    auto tmp = fs::temp_directory_path() / "pki_test_certs";
-    fs::create_directories(tmp);
+    test::TempDir tmp_dir("pki_test_certs");
+    const auto& tmp = tmp_dir.path();
 
     auto write_cert = [&](const CertInfo& ci) {
         std::ofstream ofs(tmp / (ci.label + ".cert"), std::ios::binary);
@@ -358,8 +355,6 @@ TEST_F(TrustChainTest, LoadFromDirectory) {
     ASSERT_TRUE(at.has_value());
 
     EXPECT_TRUE(tc.validate_chain(*at));
-
-    fs::remove_all(tmp);
 }
 
 TEST_F(TrustChainTest, TwoIndependentChains) {

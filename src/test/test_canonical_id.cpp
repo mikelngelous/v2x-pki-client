@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "temp_dir.hpp"
+
 #include "v2xpki/ec_request.hpp"
 #include "v2xpki/crypto_ec.hpp"
 #include "internal/asn_ptr.hpp"
@@ -167,10 +169,8 @@ TEST_F(CanonicalIdTest, ValidationBounds) {
 }
 
 TEST_F(CanonicalIdTest, Persistence) {
-    namespace fs = std::filesystem;
-    auto tmp_dir = fs::temp_directory_path() / "test_canonical_id_ks";
-    fs::create_directories(tmp_dir);
-    auto cid_path = (tmp_dir / "canonical.id").string();
+    test::TempDir tmp_dir("test_canonical_id_ks");
+    auto cid_path = (tmp_dir.path() / "canonical.id").string();
 
     {
         std::string cid = "bc-persist-test";
@@ -186,6 +186,4 @@ TEST_F(CanonicalIdTest, Persistence) {
         loaded.assign(std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>());
         EXPECT_EQ(loaded, "bc-persist-test");
     }
-
-    fs::remove_all(tmp_dir);
 }

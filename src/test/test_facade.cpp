@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "canned_server.hpp"
+#include "temp_dir.hpp"
 
 #include <chrono>
 #include "v2xpki/facade.hpp"
@@ -17,6 +18,7 @@ extern "C" {
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 
 using namespace v2xpki;
 
@@ -27,10 +29,11 @@ protected:
     static bool pool_ok_;
     static std::string trust_dir_;
     static std::string keys_dir_;
+    static std::optional<test::TempDir> tmp_dir_;
 
     static void SetUpTestSuite() {
         namespace fs = std::filesystem;
-        auto tmp = fs::temp_directory_path() / "pki_facade_test";
+        const auto &tmp = tmp_dir_.emplace("pki_facade_test").path();
         fs::create_directories(tmp / "certs");
         fs::create_directories(tmp / "keys");
         trust_dir_ = (tmp / "certs").string();
@@ -53,11 +56,7 @@ protected:
         pool_ok_ = true;
     }
 
-    static void TearDownTestSuite() {
-        namespace fs = std::filesystem;
-        auto tmp = fs::temp_directory_path() / "pki_facade_test";
-        fs::remove_all(tmp);
-    }
+    static void TearDownTestSuite() { tmp_dir_.reset(); }
 };
 
 KeyPair FacadeTest::rca_keys_;
@@ -65,6 +64,7 @@ CertInfo FacadeTest::rca_cert_;
 bool FacadeTest::pool_ok_ = false;
 std::string FacadeTest::trust_dir_;
 std::string FacadeTest::keys_dir_;
+std::optional<test::TempDir> FacadeTest::tmp_dir_;
 
 TEST_F(FacadeTest, ConstructOk) {
     ASSERT_TRUE(pool_ok_);

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "temp_dir.hpp"
+
 #include "pki-provisioner/key_pem.hpp"
 
 #include "v2xpki/crypto_ec.hpp"
@@ -13,10 +15,8 @@ namespace fs = std::filesystem;
 static fs::perms mode_of(const fs::path &p) { return fs::status(p).permissions() & fs::perms::all; }
 
 TEST(KeyPem, AtKeyReplacesAWiderFileAsOwnerOnly) {
-    auto dir = fs::temp_directory_path() / "v2xpki_key_pem_mode";
-    fs::remove_all(dir);
-    fs::create_directories(dir);
-    const auto path = dir / "AT.key";
+    test::TempDir dir("v2xpki_key_pem_mode");
+    const auto path = dir.path() / "AT.key";
     std::ofstream(path) << "old";
     fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read |
                               fs::perms::others_read);
@@ -26,5 +26,4 @@ TEST(KeyPem, AtKeyReplacesAWiderFileAsOwnerOnly) {
     ASSERT_TRUE(provisioning::atomic_write_key_pem(path.string(), kp->private_key.to_vector(),
                                                    Curve::NistP256));
     EXPECT_EQ(mode_of(path), fs::perms::owner_read | fs::perms::owner_write);
-    fs::remove_all(dir);
 }
