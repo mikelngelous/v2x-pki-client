@@ -34,7 +34,7 @@ cmake -B build && cmake --build build -j
 | `lookup-cert` | Fetch a certificate by HashedId8 |
 | `fetch-ectl` | Fetch the European Certificate Trust List |
 | `fetch-crl` | Fetch and verify a Root CA's CRL |
-| `verify-hid8` | Compute the HashedId8 of a local certificate |
+| `verify-hid8` | Compute the HashedId8 of a local certificate and, if `--hid8` is given, check it |
 | `enrol` | Request an Enrolment Credential (EC) |
 | `request-at` | Request an Authorization Ticket (AT) |
 

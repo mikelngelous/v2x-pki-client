@@ -35,6 +35,15 @@ if(V2XPKI_BUILD_TOOLS)
     target_link_libraries(test_provisioner_psids PRIVATE GTest::gtest_main)
     target_compile_features(test_provisioner_psids PRIVATE cxx_std_17)
     gtest_discover_tests(test_provisioner_psids TEST_PREFIX pki.)
+
+    add_executable(test_cli_commands test_cli_commands.cpp)
+    target_compile_definitions(test_cli_commands PRIVATE
+        V2XPKI_CLI_BINARY="$<TARGET_FILE:v2x-pki-client>"
+        FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+    target_link_libraries(test_cli_commands PRIVATE GTest::gtest_main)
+    target_compile_features(test_cli_commands PRIVATE cxx_std_17)
+    add_dependencies(test_cli_commands v2x-pki-client)
+    gtest_discover_tests(test_cli_commands TEST_PREFIX pki.)
 endif()
 
 add_executable(test_result test_result.cpp)

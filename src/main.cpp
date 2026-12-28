@@ -18,7 +18,8 @@ static const Command kCommands[] = {
     {"lookup-cert", v2xpki::cli::cmd_lookup_cert, "Lookup cert by HashedId8"},
     {"fetch-ectl", v2xpki::cli::cmd_fetch_ectl, "Download and verify ECTL"},
     {"fetch-crl", v2xpki::cli::cmd_fetch_crl, "Discover a root's DC, download and verify its CRL"},
-    {"verify-hid8", v2xpki::cli::cmd_verify_hid8, "Compute HashedId8 of a local cert file"},
+    {"verify-hid8", v2xpki::cli::cmd_verify_hid8,
+     "Compute HashedId8 of a local cert file, and check it against --hid8 if given"},
     {"enrol", v2xpki::cli::cmd_enrol, "Request Enrolment Credential from EA"},
     {"request-at", v2xpki::cli::cmd_request_at, "Request Authorization Ticket from AA"},
 };

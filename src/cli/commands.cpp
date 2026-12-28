@@ -177,6 +177,17 @@ int cmd_verify_hid8(const Args &a) {
         return 1;
     }
 
+    std::optional<HashedId8> expected;
+    if (!a.hid8.empty()) {
+        // parse_hid8_hex ignores digits past the sixteenth.
+        const bool sixteen_digits = a.hid8.size() == 2 * kHashedId8Len;
+        if (sixteen_digits) expected = parse_hid8_hex(a.hid8);
+        if (!expected) {
+            std::cerr << "error: --hid8 must be 16 hex digits\n";
+            return 1;
+        }
+    }
+
     auto data = read_file(a.cert_path);
     if (data.empty()) {
         std::cerr << "error: cannot read " << a.cert_path << "\n";
@@ -185,17 +196,26 @@ int cmd_verify_hid8(const Args &a) {
 
     auto h = compute_hid8(data);
     auto summary = parse_cert_summary(data);
+    const bool matches = !expected || *expected == h;
 
     if (a.json) {
         std::cout << "{\"file\":\"" << a.cert_path << "\",\"size\":" << data.size()
                   << ",\"hid8\":\"" << hid8_hex(h)
-                  << "\",\"valid\":" << (summary.valid ? "true" : "false") << "}" << '\n';
+                  << "\",\"valid\":" << (summary.valid ? "true" : "false");
+        if (expected)
+            std::cout << ",\"expected\":\"" << hid8_hex(*expected)
+                      << "\",\"match\":" << (matches ? "true" : "false");
+        std::cout << "}" << '\n';
     } else {
         std::cout << "File:   " << a.cert_path << " (" << data.size() << "B)\n"
                   << "HID8:   " << hid8_hex(h) << "\n"
                   << "Valid:  " << (summary.valid ? "yes" : "no") << "\n";
+        if (expected)
+            std::cout << "Expect: " << hid8_hex(*expected) << "\n"
+                      << "Match:  " << (matches ? "yes" : "no") << "\n";
         if (summary.valid) print_cert_summary(summary, false);
     }
+    if (!summary.valid || !matches) return 1;
     return 0;
 }
 
