@@ -29,6 +29,7 @@ struct HttpClientConfig {
     // A longer Retry-After ends the retries.
     std::chrono::seconds max_retry_after{5};
     std::size_t max_response_bytes = 4 * 1024 * 1024;
+    std::size_t max_header_bytes = 64 * 1024; // summed over every response, redirects included
     unsigned max_redirects = 3; // GET only; an https URL redirects to https only
 };
 

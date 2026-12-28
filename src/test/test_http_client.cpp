@@ -308,3 +308,36 @@ TEST(HttpClientTest, ARedirectToAnotherProtocolIsNotFollowed) {
     EXPECT_EQ(resp.error(), Error::UnsupportedScheme);
     EXPECT_EQ(target.hits(), 0);
 }
+
+namespace {
+
+std::string ok_with_headers(size_t header_bytes) {
+    std::string headers;
+    for (size_t i = 0; headers.size() < header_bytes; ++i)
+        headers += "X-" + std::to_string(i) + ": " + std::string(200, 'h') + "\r\n";
+    return "HTTP/1.1 200 OK\r\n" + headers + "Content-Length: 1\r\nConnection: close\r\n\r\nx";
+}
+
+} // namespace
+
+TEST(HttpClientTest, HeadersOverTheCapAreRefusedAsTooLarge) {
+    CannedServer server(ok_with_headers(16 * 1024));
+    auto cfg = local_config(2, std::chrono::seconds{5});
+    cfg.max_header_bytes = 8 * 1024;
+    HttpClient client(cfg);
+    auto resp = client.get(server.url());
+    ASSERT_FALSE(resp.has_value());
+    EXPECT_EQ(resp.error(), Error::ResponseTooLarge);
+    EXPECT_EQ(server.hits(), 1);
+}
+
+TEST(HttpClientTest, HeadersUnderTheCapAreKept) {
+    CannedServer server(ok_with_headers(4 * 1024));
+    auto cfg = local_config(0, std::chrono::seconds{5});
+    cfg.max_header_bytes = 8 * 1024;
+    HttpClient client(cfg);
+    auto resp = client.get(server.url());
+    ASSERT_TRUE(resp.has_value());
+    EXPECT_EQ(resp->status_code, 200);
+    EXPECT_GT(resp->headers.size(), 10u);
+}
