@@ -39,7 +39,7 @@ struct Config {
     std::string output_dir = "./v3-certs";
     int64_t validity_period_hours = 168;
     double rotation_ratio = 0.8;
-    std::vector<int64_t> psids = {36, 37};
+    std::vector<int64_t> psids = {36, 37, 141};
     int64_t ec_validity_days = 30;
     bool oneshot = false;
     std::string dump_dir; // empty -> no wire dump
@@ -131,7 +131,7 @@ static Config parse_config(int argc, char *argv[]) {
                    "  --show-canonical-key    Print the canonical public key (hex) and exit\n"
                    "  -o, --output DIR        Output directory (default: ./v3-certs)\n"
                    "  --privacy CLASS         Required: with-privacy, no-privacy\n"
-                   "  --psids LIST            AT PSIDs, comma-separated (default: 36,37)\n"
+                   "  --psids LIST            AT PSIDs, comma-separated (default: 36,37,141)\n"
                    "  --validity-hours N      AT validity in hours (default: 168)\n"
                    "  --rotation-ratio R      Rotate at R*validity (default: 0.8)\n"
                    "  --oneshot               One rotation, then exit\n"
